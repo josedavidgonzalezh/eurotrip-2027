@@ -1035,7 +1035,8 @@ const SCENARIOS = [
   {
     id: "base",
     name: "Plan actual",
-    tag: "El del mapa",
+    tag: "Elegido",
+    status: "elegido",
     nights: "Italia 14 · Croacia 12 · Barcelona 3",
     summary: "Incluye el lago de Garda con un día en las Dolomitas de Brenta, y Verona de paso para devolver el carro.",
     changes: [
@@ -1051,9 +1052,10 @@ const SCENARIOS = [
   {
     id: "croacia-corta",
     name: "Croacia en 10 noches",
-    tag: "Ajuste suave",
+    tag: "Descartado por ahora",
+    status: "descartado",
     nights: "Italia 14 · Croacia 10 · Barcelona 5",
-    summary: "Semana y media en Croacia alcanza bien: se quita una noche en Hvar y una en Dubrovnik, y esas dos se suman a Barcelona.",
+    summary: "Semana y media en Croacia alcanza bien: se quita una noche en Hvar y una en Dubrovnik, y esas dos se suman a Barcelona. Decisión del 26 de noviembre de 2026: por ahora Croacia se queda con sus 12 noches.",
     changes: [
       { label: "Hvar", value: "3 → 2 noches" },
       { label: "Dubrovnik", value: "4 → 3 noches" },
@@ -1080,18 +1082,17 @@ const SCENARIOS = [
   },
   {
     id: "mixto",
-    name: "Sin Dolomitas y Croacia corta",
+    name: "Sin Dolomitas, con Barcelona larga",
     tag: "El más relajado",
-    nights: "Italia 14 · Croacia 10 · Barcelona 5",
-    summary: "Las dos cosas a la vez: 6 noches de base en las ciudades grandes y nada de prisas.",
+    nights: "Italia 12 · Croacia 12 · Barcelona 5",
+    summary: "Se cae el bloque de Garda y Verona, y de esas 4 noches dos van a Roma y dos a Barcelona. Croacia no se toca.",
     changes: [
       { label: "Garda y Verona", value: "fuera" },
       { label: "Roma", value: "4 → 6 noches" },
-      { label: "Florencia", value: "2 → 3 noches" },
-      { label: "Croacia", value: "12 → 10 noches" },
+      { label: "Croacia", value: "12 noches (sin cambios)" },
       { label: "Barcelona", value: "3 → 5 noches" },
     ],
-    pros: "El de menos traslados de todos: 6 alojamientos en vez de 11, y sale el más económico.",
+    pros: "Pocos traslados y sin carro: 8 alojamientos en vez de 11, y es el más económico de los cuatro.",
     cons: "Es el viaje con menos variedad de paisaje: casi todo ciudad y costa.",
   },
 ];

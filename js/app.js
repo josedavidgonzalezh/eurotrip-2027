@@ -718,7 +718,10 @@
     if (!SCENARIOS.length) { showEmpty("scenarios-empty", true); return; }
 
     SCENARIOS.forEach(function (sc) {
-      var card = el("article", { class: "scenario-card" + (sc.id === "base" ? " scenario-card--current" : "") });
+      var cls = "scenario-card";
+      if (sc.status === "elegido") cls += " scenario-card--current";
+      if (sc.status === "descartado") cls += " scenario-card--dropped";
+      var card = el("article", { class: cls });
       var html = "";
       html += '<div class="scenario-card__top">';
       html += '<h3 class="scenario-card__name">' + escapeHtml(sc.name || "") + "</h3>";

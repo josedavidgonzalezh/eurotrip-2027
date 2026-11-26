@@ -609,3 +609,6 @@ section[id], header[id] { scroll-margin-top: 64px; }
   letter-spacing: 0.03em;
   color: var(--muted);
 }
+
+.scenario-card--dropped { opacity: 0.6; }
+.scenario-card--dropped .scenario-card__name { text-decoration: line-through; text-decoration-thickness: 1px; }
