@@ -642,6 +642,105 @@
   }
 
   /* ===========================================================
+     DÓNDE DORMIR (candidatos de alojamiento)
+     =========================================================== */
+
+  var TYPE_LABELS = {
+    hotel: "Hotel",
+    airbnb: "Airbnb",
+    apartamento: "Apartamento",
+    "b&b": "B&B",
+    pension: "Pensión",
+    apartman: "Apartman",
+    aparthotel: "Aparthotel",
+  };
+
+  function renderStays() {
+    var host = document.getElementById("stays-list");
+    if (!host) return;
+
+    var STAYS = safeObject(window.STAYS);
+    // Orden cronológico según las bases del viaje.
+    var ids = STOPS.filter(function (s) { return STAYS[s.id]; }).map(function (s) { return s.id; });
+    if (!ids.length) { showEmpty("stays-empty", true); return; }
+
+    ids.forEach(function (id) {
+      var data = STAYS[id];
+      var stop = stopsById[id] || {};
+
+      var block = el("div", { class: "stay-block" });
+      var head = el("div", { class: "stay-block__head" });
+      head.innerHTML =
+        '<h3 class="stay-block__city">' + escapeHtml(data.city || stop.city || id) + "</h3>" +
+        '<p class="stay-block__meta">' + escapeHtml(data.dates || "") +
+        (data.nights ? " · " + data.nights + (data.nights === 1 ? " noche" : " noches") : "") + "</p>";
+      if (data.areaAdvice) head.innerHTML += '<p class="stay-block__advice">' + escapeHtml(data.areaAdvice) + "</p>";
+      if (data.avoid) head.innerHTML += '<p class="stay-block__avoid"><strong>Evitar:</strong> ' + escapeHtml(data.avoid) + "</p>";
+      block.appendChild(head);
+
+      var grid = el("div", { class: "stay-cards" });
+      (data.candidates || []).forEach(function (c) {
+        var card = el("article", { class: "stay-card" + (c.overBudget ? " stay-card--premium" : "") });
+        var typeLabel = TYPE_LABELS[String(c.type || "").toLowerCase()] || c.type || "";
+        var html = "";
+        html += '<div class="stay-card__top">';
+        html += '<h4 class="stay-card__name">' + escapeHtml(c.name || "") + "</h4>";
+        if (typeLabel) html += '<span class="stay-card__type">' + escapeHtml(typeLabel) + "</span>";
+        html += "</div>";
+        if (c.overBudget) html += '<p class="stay-card__flag">Por encima del presupuesto</p>';
+        if (c.area) html += '<p class="stay-card__area">' + escapeHtml(c.area) + "</p>";
+        html += '<dl class="stay-card__facts">';
+        if (c.price) html += "<dt>Precio</dt><dd>" + escapeHtml(c.price) + "</dd>";
+        if (c.rating) html += "<dt>Reseñas</dt><dd>" + escapeHtml(c.rating) + "</dd>";
+        html += "</dl>";
+        if (c.why) html += '<p class="stay-card__why">' + escapeHtml(c.why) + "</p>";
+        if (c.watch) html += '<p class="stay-card__watch"><strong>Ojo:</strong> ' + escapeHtml(c.watch) + "</p>";
+        if (c.url) {
+          html += '<a class="stay-card__link" href="' + escapeHtml(c.url) + '" target="_blank" rel="noopener">Ver el alojamiento →</a>';
+        }
+        card.innerHTML = html;
+        grid.appendChild(card);
+      });
+      block.appendChild(grid);
+      host.appendChild(block);
+    });
+  }
+
+  /* ===========================================================
+     DÍAS FLEXIBLES (escenarios)
+     =========================================================== */
+
+  function renderScenarios() {
+    var grid = document.getElementById("scenarios-grid");
+    if (!grid) return;
+
+    var SCENARIOS = safeArray(window.SCENARIOS);
+    if (!SCENARIOS.length) { showEmpty("scenarios-empty", true); return; }
+
+    SCENARIOS.forEach(function (sc) {
+      var card = el("article", { class: "scenario-card" + (sc.id === "base" ? " scenario-card--current" : "") });
+      var html = "";
+      html += '<div class="scenario-card__top">';
+      html += '<h3 class="scenario-card__name">' + escapeHtml(sc.name || "") + "</h3>";
+      if (sc.tag) html += '<span class="scenario-card__tag">' + escapeHtml(sc.tag) + "</span>";
+      html += "</div>";
+      if (sc.nights) html += '<p class="scenario-card__nights">' + escapeHtml(sc.nights) + "</p>";
+      if (sc.summary) html += '<p class="scenario-card__summary">' + escapeHtml(sc.summary) + "</p>";
+      if (Array.isArray(sc.changes) && sc.changes.length) {
+        html += '<ul class="scenario-card__changes">';
+        sc.changes.forEach(function (ch) {
+          html += "<li><span>" + escapeHtml(ch.label || "") + "</span><strong>" + escapeHtml(ch.value || "") + "</strong></li>";
+        });
+        html += "</ul>";
+      }
+      if (sc.pros) html += '<p class="scenario-card__pro"><strong>A favor:</strong> ' + escapeHtml(sc.pros) + "</p>";
+      if (sc.cons) html += '<p class="scenario-card__con"><strong>En contra:</strong> ' + escapeHtml(sc.cons) + "</p>";
+      card.innerHTML = html;
+      grid.appendChild(card);
+    });
+  }
+
+  /* ===========================================================
      LUGARES
      =========================================================== */
 
@@ -809,6 +908,8 @@
     try { initMap(); } catch (e) { showEmpty("map-empty", true); }
     try { renderItinerary(); } catch (e) { showEmpty("itinerary-empty", true); }
     try { renderLegs(); } catch (e) { showEmpty("legs-empty", true); }
+    try { renderStays(); } catch (e) { showEmpty("stays-empty", true); }
+    try { renderScenarios(); } catch (e) { showEmpty("scenarios-empty", true); }
     try { renderPlaces(); } catch (e) { showEmpty("places-empty", true); }
     try { renderChecklist(); } catch (e) { showEmpty("checklist-empty", true); }
   }

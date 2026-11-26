@@ -19,6 +19,8 @@
       <a href="#mapa">Mapa</a>
       <a href="#itinerario">Itinerario</a>
       <a href="#tramos">Tramos</a>
+      <a href="#dormir">Dormir</a>
+      <a href="#flexibles">Días flexibles</a>
       <a href="#lugares">Lugares</a>
       <a href="#checklist">Checklist</a>
     </div>
@@ -110,6 +112,21 @@
     <p id="legs-empty" class="empty-note" hidden>No hay tramos cargados todavía.</p>
   </section>
 
+
+  <section id="dormir" class="stays-section">
+    <h2>Dónde dormir</h2>
+    <p class="section-intro">Candidatos para las ocho bases fijas. Todos con <strong>baño privado</strong>, bien ubicados y con reseñas verificadas. Nada está reservado: es una lista para comparar y decidir.</p>
+    <div id="stays-list" class="stays-list"></div>
+    <p id="stays-empty" class="empty-note" hidden>Todavía no hay candidatos de alojamiento cargados.</p>
+  </section>
+
+  <section id="flexibles" class="scenarios-section">
+    <h2>Días flexibles</h2>
+    <p class="section-intro">Los vuelos de entrada y salida no se mueven, y Milán, Florencia, Roma y el bloque de Croacia tampoco. Con el resto se puede jugar: estas son las combinaciones que caben en los mismos 29 días.</p>
+    <div id="scenarios-grid" class="scenarios-grid"></div>
+    <p id="scenarios-empty" class="empty-note" hidden>No hay escenarios cargados.</p>
+  </section>
+
   <section id="lugares" class="places-section">
     <h2>Lugares</h2>
     <div id="places-grid" class="places-grid"></div>
@@ -138,6 +155,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="js/data.js"></script>
 <script src="js/places.js"></script>
+<script src="js/stays.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -1025,9 +1025,81 @@ const CHECKLIST = [
 // Exposición global explícita: un `const` de nivel superior crea un binding
 // léxico, no una propiedad de `window`, y app.js lee los datos desde `window`.
 // -----------------------------------------------------------------------------
+
+// -----------------------------------------------------------------------------
+// SCENARIOS — qué hacer con los días flexibles.
+// El esqueleto fijo son 8 bases: Milán, Florencia, Roma, Plitvice, Split, Hvar,
+// Dubrovnik y Barcelona. Lo demás se puede mover sin tocar los vuelos.
+// -----------------------------------------------------------------------------
+const SCENARIOS = [
+  {
+    id: "base",
+    name: "Plan actual",
+    tag: "El del mapa",
+    nights: "Italia 14 · Croacia 12 · Barcelona 3",
+    summary: "Incluye el lago de Garda con un día en las Dolomitas de Brenta, y Verona de paso para devolver el carro.",
+    changes: [
+      { label: "Garda", value: "3 noches" },
+      { label: "Verona", value: "1 noche" },
+      { label: "Roma", value: "4 noches" },
+      { label: "Croacia", value: "12 noches" },
+      { label: "Barcelona", value: "3 noches" },
+    ],
+    pros: "Montaña, lago y ciudad en el mismo viaje; el único tramo con carro largo.",
+    cons: "Es la parte más cara de organizar (carro, parqueaderos) y la más sensible al clima.",
+  },
+  {
+    id: "croacia-corta",
+    name: "Croacia en 10 noches",
+    tag: "Ajuste suave",
+    nights: "Italia 14 · Croacia 10 · Barcelona 5",
+    summary: "Semana y media en Croacia alcanza bien: se quita una noche en Hvar y una en Dubrovnik, y esas dos se suman a Barcelona.",
+    changes: [
+      { label: "Hvar", value: "3 → 2 noches" },
+      { label: "Dubrovnik", value: "4 → 3 noches" },
+      { label: "Barcelona", value: "3 → 5 noches" },
+    ],
+    pros: "Barcelona deja de ser una carrera: entra Montserrat sin sacrificar la Boqueria ni las compras del regreso.",
+    cons: "En Dubrovnik hay que elegir entre Ston y las Elafiti, no caben las dos.",
+  },
+  {
+    id: "sin-dolomitas",
+    name: "Sin Dolomitas",
+    tag: "Si no cuadra el carro",
+    nights: "Italia 14 · Croacia 12 · Barcelona 3",
+    summary: "Se cae el bloque del lago de Garda y Verona, y esas 4 noches se reparten entre Roma y Florencia. Todo el viaje por Italia pasa a ser en tren.",
+    changes: [
+      { label: "Garda", value: "3 → 0 noches" },
+      { label: "Verona", value: "1 → 0 noches" },
+      { label: "Milán", value: "3 → 4 noches" },
+      { label: "Florencia", value: "2 → 3 noches" },
+      { label: "Roma", value: "4 → 6 noches" },
+    ],
+    pros: "Sin alquiler de carro ni parqueaderos: Milán → Florencia → Roma en tren directo. Más barato y mucho más simple.",
+    cons: "Se pierde la única parte de montaña del viaje, que era el contrapeso a tanta ciudad.",
+  },
+  {
+    id: "mixto",
+    name: "Sin Dolomitas y Croacia corta",
+    tag: "El más relajado",
+    nights: "Italia 14 · Croacia 10 · Barcelona 5",
+    summary: "Las dos cosas a la vez: 6 noches de base en las ciudades grandes y nada de prisas.",
+    changes: [
+      { label: "Garda y Verona", value: "fuera" },
+      { label: "Roma", value: "4 → 6 noches" },
+      { label: "Florencia", value: "2 → 3 noches" },
+      { label: "Croacia", value: "12 → 10 noches" },
+      { label: "Barcelona", value: "3 → 5 noches" },
+    ],
+    pros: "El de menos traslados de todos: 6 alojamientos en vez de 11, y sale el más económico.",
+    cons: "Es el viaje con menos variedad de paisaje: casi todo ciudad y costa.",
+  },
+];
+
 window.TRIP = TRIP;
 window.STOPS = STOPS;
 window.DAYTRIPS = DAYTRIPS;
 window.LEGS = LEGS;
 window.DAYS = DAYS;
 window.CHECKLIST = CHECKLIST;
+window.SCENARIOS = SCENARIOS;

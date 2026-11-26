@@ -501,3 +501,111 @@ section[id], header[id] { scroll-margin-top: 64px; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- Dónde dormir ---------- */
+.section-intro { color: var(--text-muted); max-width: 70ch; margin: 0 0 1.5rem; }
+
+.stays-list { display: flex; flex-direction: column; gap: 2.5rem; }
+.stay-block__head { margin-bottom: 1rem; }
+.stay-block__city {
+  margin: 0;
+  font-size: 1.3rem;
+  color: var(--azul-dark);
+  border-bottom: 2px solid var(--terracotta);
+  display: inline-block;
+  padding-bottom: 0.15rem;
+}
+.stay-block__meta { margin: 0.35rem 0 0; color: var(--text-muted); font-size: 0.88rem; }
+.stay-block__advice { margin: 0.6rem 0 0; max-width: 70ch; }
+.stay-block__avoid { margin: 0.35rem 0 0; max-width: 70ch; font-size: 0.9rem; color: var(--text-muted); }
+
+.stay-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+.stay-card {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--todo);
+  border-radius: var(--radius);
+  padding: 1rem 1.1rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.stay-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
+.stay-card__name { margin: 0; font-size: 1rem; line-height: 1.3; }
+.stay-card__type {
+  flex: none;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--azul);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+}
+.stay-card__area { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
+.stay-card__facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.6rem; font-size: 0.85rem; }
+.stay-card__facts dt { color: var(--text-muted); font-weight: 600; }
+.stay-card__facts dd { margin: 0; }
+.stay-card__why { margin: 0; font-size: 0.88rem; }
+.stay-card__watch { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+.stay-card__watch strong { color: var(--terracotta-dark); }
+.stay-card__link { margin-top: auto; font-size: 0.85rem; font-weight: 600; color: var(--terracotta-dark); }
+
+/* ---------- Días flexibles ---------- */
+.scenarios-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.2rem; }
+.scenario-card {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.2rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.scenario-card--current { border-color: var(--terracotta); border-width: 2px; }
+.scenario-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
+.scenario-card__name { margin: 0; font-size: 1.05rem; color: var(--azul-dark); }
+.scenario-card__tag {
+  flex: none;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--border);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+}
+.scenario-card--current .scenario-card__tag { background: var(--terracotta); color: #fff; }
+.scenario-card__nights { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+.scenario-card__summary { margin: 0; font-size: 0.92rem; }
+.scenario-card__changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.scenario-card__changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px dashed var(--border);
+}
+.scenario-card__changes li span { color: var(--text-muted); }
+.scenario-card__pro, .scenario-card__con { margin: 0; font-size: 0.85rem; }
+.scenario-card__pro strong { color: var(--ok); }
+.scenario-card__con strong { color: var(--terracotta-dark); }
+
+@media (max-width: 760px) {
+  .stay-cards, .scenarios-grid { grid-template-columns: 1fr; }
+}
+
+.stay-card--premium { border-left-color: var(--muted); opacity: 0.92; }
+.stay-card__flag {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
