@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2c4a5e">
+<meta name="description" content="Itinerario, mapa, tips y checklist del viaje de José David y Helena por Italia, Croacia y Barcelona en septiembre de 2027.">
+<title>Eurotrip 2027</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<nav id="top-nav" class="top-nav">
+  <div class="top-nav__inner">
+    <a class="top-nav__brand" href="#inicio">Eurotrip 2027</a>
+    <div class="top-nav__links">
+      <a href="#mapa">Mapa</a>
+      <a href="#itinerario">Itinerario</a>
+      <a href="#tramos">Tramos</a>
+      <a href="#lugares">Lugares</a>
+      <a href="#checklist">Checklist</a>
+    </div>
+  </div>
+</nav>
+
+<header id="inicio" class="header">
+  <div class="wrap">
+    <h1>Eurotrip 2027</h1>
+    <p class="subtitle" id="subtitle">José David y Helena · Italia, Croacia y Barcelona</p>
+    <ul class="pills" id="header-pills">
+      <li class="pill">2 sep → 2 oct 2027</li>
+      <li class="pill">29 noches</li>
+      <li class="pill">3 países</li>
+      <li class="pill">11 bases</li>
+      <li class="pill">~$36,6–43,8 M para los dos</li>
+    </ul>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section id="leyenda" class="legend-section">
+    <h2>Cómo leer el mapa y el plan</h2>
+    <p class="legend-warning">Nada está comprado todavía: hoy el viaje entero está en ámbar. El verde aparecerá a medida que vayamos pagando.</p>
+    <div class="legend-grid">
+      <div class="legend-block">
+        <h3>Color = estado de compra</h3>
+        <ul class="legend-list">
+          <li><span class="swatch swatch--ok"></span> Comprado / confirmado</li>
+          <li><span class="swatch swatch--todo"></span> Pendiente de comprar o reservar</li>
+          <li><span class="swatch swatch--muted"></span> No aplica (caminar, día libre)</li>
+        </ul>
+      </div>
+      <div class="legend-block">
+        <h3>Trazo = firmeza del plan</h3>
+        <ul class="legend-list">
+          <li><span class="stroke-sample stroke-sample--solid"></span> Fijo — decidido, no se mueve</li>
+          <li><span class="stroke-sample stroke-sample--dashed"></span> Flexible — puede cambiar de fecha o reemplazarse</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="mapa" class="map-section">
+    <h2>Mapa del viaje</h2>
+    <div id="map-filters" class="map-filters">
+      <label class="filter-chip"><input type="checkbox" id="filter-daytrips" checked> Excursiones de día</label>
+      <span class="filter-sep"></span>
+      <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="avion" checked> Avión</label>
+      <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="tren" checked> Tren</label>
+      <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="carro" checked> Carro</label>
+      <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="ferry" checked> Ferry</label>
+      <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="catamaran" checked> Catamarán</label>
+      <button type="button" id="btn-reset-view" class="btn-reset">Ver todo</button>
+    </div>
+    <div class="map-wrap">
+      <div id="map" class="map" role="img" aria-label="Mapa del itinerario por Italia, Croacia y Barcelona"></div>
+    </div>
+    <p id="map-empty" class="empty-note" hidden>No hay datos de mapa disponibles todavía.</p>
+  </section>
+
+  <section id="itinerario" class="itinerary-section">
+    <h2>Itinerario día a día</h2>
+    <div id="itinerary-list" class="itinerary-list"></div>
+    <p id="itinerary-empty" class="empty-note" hidden>No hay días cargados todavía.</p>
+  </section>
+
+  <section id="tramos" class="legs-section">
+    <h2>Tramos</h2>
+    <div class="table-scroll">
+      <table id="legs-table" class="legs-table">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Origen → Destino</th>
+            <th>Modo</th>
+            <th>Salida</th>
+            <th>Llegada</th>
+            <th>Duración</th>
+            <th>Operador</th>
+            <th>Precio</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="legs-tbody"></tbody>
+      </table>
+    </div>
+    <p id="legs-empty" class="empty-note" hidden>No hay tramos cargados todavía.</p>
+  </section>
+
+  <section id="lugares" class="places-section">
+    <h2>Lugares</h2>
+    <div id="places-grid" class="places-grid"></div>
+    <p id="places-empty" class="empty-note" hidden>No hay lugares cargados todavía.</p>
+  </section>
+
+  <section id="checklist" class="checklist-section">
+    <h2>Checklist</h2>
+    <div class="checklist-summary">
+      <div class="checklist-progress-bar"><div id="checklist-progress-fill" class="checklist-progress-fill"></div></div>
+      <p id="checklist-total-counter" class="checklist-total-counter">Faltan 0 de 0</p>
+    </div>
+    <div id="checklist-groups" class="checklist-groups"></div>
+    <p id="checklist-empty" class="empty-note" hidden>No hay checklist cargada todavía.</p>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p>Documento vivo — se actualiza a medida que compramos y confirmamos cosas. Nada estaba comprado al 26 de noviembre de 2026.</p>
+    <p class="attribution">Mapas © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a> · teselas de <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a> · hecho con <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>.</p>
+  </div>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/data.js"></script>
+<script src="js/places.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
