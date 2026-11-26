@@ -1,22 +1,25 @@
 /* ============================================================
    Eurotrip 2027 — app.js
-   JS plano, sin módulos. Renderiza contra los contratos de
-   TRIP / STOPS / DAYTRIPS / LEGS / DAYS / CHECKLIST / PLACES
-   definidos en data.js y places.js. Defensivo: si algo falta,
-   muestra un aviso en la sección en vez de romper la página.
+
+   Estructura de app móvil: se elige una ciudad en los chips del
+   héroe, se elige un día, y el día se lee como línea de tiempo.
+   El botón del héroe abre la vista de información del viaje
+   (mapa, tramos, días flexibles y checklist).
+
+   JS plano, sin módulos ni dependencias más allá de Leaflet.
+   Defensivo: si falta un dato, la sección lo dice en vez de
+   dejar la página en blanco.
    ============================================================ */
 (function () {
   "use strict";
 
   /* ---------------------------------------------------------
-     Utilidades generales
+     Utilidades
      --------------------------------------------------------- */
 
   function safeArray(v) { return Array.isArray(v) ? v : []; }
   function safeObject(v) { return v && typeof v === "object" ? v : {}; }
-
-  function qs(sel) { return document.querySelector(sel); }
-  function qsa(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+  function byId(id) { return document.getElementById(id); }
 
   function el(tag, attrs, html) {
     var node = document.createElement(tag);
@@ -34,119 +37,76 @@
   function escapeHtml(str) {
     if (str === null || str === undefined) return "";
     return String(str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
-  function showEmpty(emptyId, show) {
-    var node = document.getElementById(emptyId);
-    if (node) node.hidden = !show;
+  function showEmpty(id, show) {
+    var n = byId(id);
+    if (n) n.hidden = !show;
   }
 
-  /* ---- Fechas en español, sin Intl ni locale del navegador ---- */
+  /* ---- Fechas en español, sin Intl ---- */
 
-  var WEEKDAYS_ES = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
-  var MONTHS_ES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  var WEEKDAYS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+  var MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
-  function parseISODate(iso) {
+  function parseISO(iso) {
     if (typeof iso !== "string") return null;
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
     if (!m) return null;
     var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-    if (isNaN(d.getTime())) return null;
-    return d;
+    return isNaN(d.getTime()) ? null : d;
   }
 
-  function formatDateEs(iso) {
-    var d = parseISODate(iso);
+  function fmtDate(iso) {
+    var d = parseISO(iso);
     if (!d) return iso || "";
-    return WEEKDAYS_ES[d.getUTCDay()] + " " + d.getUTCDate() + " " + MONTHS_ES[d.getUTCMonth()];
+    return WEEKDAYS[d.getUTCDay()] + " " + d.getUTCDate() + " " + MONTHS[d.getUTCMonth()];
   }
 
-  function addDaysISO(iso, n) {
-    var d = parseISODate(iso);
+  function fmtShort(iso) {
+    var d = parseISO(iso);
+    if (!d) return iso || "";
+    return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()];
+  }
+
+  function addDays(iso, n) {
+    var d = parseISO(iso);
     if (!d) return iso;
     d.setUTCDate(d.getUTCDate() + (n || 0));
-    var y = d.getUTCFullYear();
-    var mo = String(d.getUTCMonth() + 1).padStart(2, "0");
-    var da = String(d.getUTCDate()).padStart(2, "0");
-    return y + "-" + mo + "-" + da;
+    return d.getUTCFullYear() + "-" +
+      String(d.getUTCMonth() + 1).padStart(2, "0") + "-" +
+      String(d.getUTCDate()).padStart(2, "0");
   }
 
-  /* ---------------------------------------------------------
-     localStorage defensivo
-     --------------------------------------------------------- */
-
-  var STORAGE_KEY = "eurotrip2027_checklist_v1";
-
-  function loadChecklistState() {
-    try {
-      var raw = window.localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : {};
-    } catch (e) {
-      return {};
-    }
+  function daysUntil(iso) {
+    var target = parseISO(iso);
+    if (!target) return null;
+    var now = new Date();
+    var today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((target.getTime() - today) / 86400000);
   }
 
-  function saveChecklistState(state) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {
-      /* sin storage disponible: seguimos funcionando sin persistir */
-    }
-  }
+  /* ---- Almacenamiento defensivo ---- */
 
-  /* ---------------------------------------------------------
-     Colores (leídos de las variables CSS para respetar el tema)
-     --------------------------------------------------------- */
+  function storeGet(key) {
+    try { return window.localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function storeSet(key, value) {
+    try { window.localStorage.setItem(key, value); } catch (e) { /* sin storage: seguimos */ }
+  }
 
   function cssVar(name, fallback) {
     try {
       var v = getComputedStyle(document.documentElement).getPropertyValue(name);
       return v && v.trim() ? v.trim() : fallback;
-    } catch (e) {
-      return fallback;
-    }
+    } catch (e) { return fallback; }
   }
 
-  function bookingColor(booking) {
-    if (booking === "comprado") return cssVar("--ok", "#4f7a4a");
-    if (booking === "pendiente") return cssVar("--todo", "#c08a2e");
-    return cssVar("--muted", "#9a9284");
-  }
-
-  var MODE_LABELS = {
-    avion: "Avión",
-    tren: "Tren",
-    carro: "Carro",
-    ferry: "Ferry",
-    catamaran: "Catamarán",
-  };
-
-  function modeColor(mode) {
-    var map = {
-      avion: "--mode-avion",
-      tren: "--mode-tren",
-      carro: "--mode-carro",
-      ferry: "--mode-ferry",
-      catamaran: "--mode-catamaran",
-    };
-    return cssVar(map[mode] || "--mode-carro", "#7a7a7a");
-  }
-
-  function bookingLabel(booking) {
-    if (booking === "comprado") return "Comprado";
-    if (booking === "pendiente") return "Pendiente";
-    if (booking === "no-aplica") return "No aplica";
-    return booking || "—";
-  }
-
-  /* ===========================================================
-     DATOS (desde data.js / places.js — pueden faltar)
-     =========================================================== */
+  /* ---------------------------------------------------------
+     Datos
+     --------------------------------------------------------- */
 
   var TRIP = safeObject(window.TRIP);
   var STOPS = safeArray(window.STOPS);
@@ -154,567 +114,513 @@
   var LEGS = safeArray(window.LEGS);
   var DAYS = safeArray(window.DAYS);
   var CHECKLIST = safeArray(window.CHECKLIST);
+  var SCENARIOS = safeArray(window.SCENARIOS);
   var PLACES = safeObject(window.PLACES);
+  var STAYS = safeObject(window.STAYS);
 
   var stopsById = {};
   STOPS.forEach(function (s) { if (s && s.id) stopsById[s.id] = s; });
 
-  /* ===========================================================
-     Cabecera
-     =========================================================== */
+  // Las ciudades navegables son las paradas donde se duerme.
+  var CITIES = STOPS.filter(function (s) { return !s.isHome; });
 
-  function renderHeader() {
-    if (TRIP.subtitle) {
-      var sub = document.getElementById("subtitle");
-      if (sub) sub.textContent = TRIP.subtitle;
-    }
-    var pills = document.getElementById("header-pills");
-    if (pills && TRIP.start && TRIP.end) {
-      var p = pills.children;
-      if (p[0]) p[0].textContent = formatDateEs(TRIP.start) + " → " + formatDateEs(TRIP.end);
-      if (p[1] && TRIP.nights) p[1].textContent = TRIP.nights + " noches";
-    }
-  }
-
-  /* ===========================================================
-     MAPA
-     =========================================================== */
-
-  var map = null;
-  var markersByStopId = {};
-  var allBoundsLatLngs = [];
-  var daytripsLayer = null;
-  var legLayersByMode = {};
-
-  function stopLatLng(stop) { return [stop.lat, stop.lng]; }
-
-  // Solo en dispositivos táctiles sin mouse. Devuelve el control del mapa al
-  // tocarlo una vez; en escritorio no hace nada.
-  function setupTouchGate() {
-    var isTouch = false;
-    try {
-      isTouch = !!(window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
-    } catch (e) {
-      isTouch = false;
-    }
-    if (!isTouch || !map) return;
-
-    var wrap = document.querySelector(".map-wrap");
-    if (!wrap) return;
-
-    ["dragging", "touchZoom", "doubleClickZoom", "boxZoom", "keyboard"].forEach(function (h) {
-      if (map[h] && map[h].disable) map[h].disable();
-    });
-
-    var gate = el("div", { class: "map-gate" }, "<span>Toca para mover el mapa</span>");
-    wrap.appendChild(gate);
-
-    gate.addEventListener("click", function () {
-      ["dragging", "touchZoom", "doubleClickZoom", "boxZoom", "keyboard"].forEach(function (h) {
-        if (map[h] && map[h].enable) map[h].enable();
-      });
-      gate.remove();
-      if (map.invalidateSize) map.invalidateSize();
-    });
-  }
-
-  function quadraticBezierPoints(p0, pc, p1, segments) {
-    var pts = [];
-    for (var i = 0; i <= segments; i++) {
-      var t = i / segments;
-      var lat = (1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * pc[0] + t * t * p1[0];
-      var lng = (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * pc[1] + t * t * p1[1];
-      pts.push([lat, lng]);
-    }
-    return pts;
-  }
-
-  function controlPointFor(p0, p1, factor) {
-    var midLat = (p0[0] + p1[0]) / 2;
-    var midLng = (p0[1] + p1[1]) / 2;
-    var dLat = p1[0] - p0[0];
-    var dLng = p1[1] - p0[1];
-    var dist = Math.sqrt(dLat * dLat + dLng * dLng) || 0.0001;
-    // perpendicular unit vector in (lat,lng) space
-    var nLat = -dLng / dist;
-    var nLng = dLat / dist;
-    var offset = dist * factor;
-    return [midLat + nLat * offset, midLng + nLng * offset];
-  }
-
-  function makeStopIcon(stop, number) {
-    var color = bookingColor(stop.booking);
-    var filled = stop.fix === "fijo";
-    var size = stop.isHome ? 30 : 26;
-    var inner;
-    if (stop.isHome) {
-      inner =
-        'background:#fff;border:3px solid ' + color + ';' +
-        'display:flex;align-items:center;justify-content:center;' +
-        'font-size:14px;line-height:1;';
-    } else if (filled) {
-      inner =
-        "background:" + color + ";border:2px solid rgba(0,0,0,0.3);" +
-        "display:flex;align-items:center;justify-content:center;" +
-        "color:#fff;font-weight:700;font-size:11px;";
-    } else {
-      inner =
-        "background:rgba(255,255,255,0.9);border:3px dashed " + color + ";" +
-        "display:flex;align-items:center;justify-content:center;" +
-        "color:" + color + ";font-weight:700;font-size:11px;";
-    }
-    var label = stop.isHome ? "🏠" : (number != null ? number : "");
-    var html =
-      '<div style="width:' + size + 'px;height:' + size + 'px;border-radius:50%;box-sizing:border-box;' +
-      inner + '">' + label + "</div>";
-    return L.divIcon({ className: "trip-marker-icon", html: html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
-  }
-
-  function makeDaytripIcon(trip) {
-    var color = bookingColor(trip.booking);
-    var filled = trip.fix === "fijo";
-    var size = 14;
-    var style = filled
-      ? "background:" + color + ";border:2px solid rgba(0,0,0,0.25);"
-      : "background:rgba(255,255,255,0.85);border:2px dashed " + color + ";";
-    var html = '<div style="width:' + size + "px;height:" + size + "px;border-radius:50%;box-sizing:border-box;" + style + '"></div>';
-    return L.divIcon({ className: "trip-marker-icon", html: html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
-  }
-
-  function placeImageHtml(id) {
-    var place = PLACES[id];
-    if (!place || !place.image || !place.image.url) return "";
-    var alt = escapeHtml(place.image.alt || place.name || "");
-    return (
-      '<img class="popup-img" src="' + escapeHtml(place.image.url) + '" alt="' + alt + '" loading="lazy" ' +
-      'onerror="this.outerHTML=\'<div class=&quot;popup-img&quot; style=&quot;display:flex;align-items:center;justify-content:center;' +
-      'background:linear-gradient(135deg,#2c4a5e,#c1603f);color:#fff;font-weight:700;text-align:center;padding:0.5rem;&quot;>' +
-      escapeHtml(place.name || "") + '<\\/div>\'"' +
-      ">"
-    );
-  }
-
-  // Opciones comunes de los popups: angostos, con espacio para el autopan.
-  var POPUP_OPTS = { maxWidth: 260, minWidth: 220, autoPanPadding: [24, 24] };
-
-  // En el popup solo caben unos pocos tips; el resto se lee en "Lugares".
-  var POPUP_TIPS = 2;
-
-  function placeTipsHtml(id, limit) {
-    var place = PLACES[id];
-    if (!place || !Array.isArray(place.tips) || !place.tips.length) return "";
-    var all = place.tips;
-    var shown = typeof limit === "number" ? all.slice(0, limit) : all;
-    var items = shown
-      .map(function (t) {
-        return "<li><strong>" + escapeHtml(t.title || "") + ":</strong> " + escapeHtml(t.text || "") + "</li>";
-      })
-      .join("");
-    var html = '<ul class="popup-tips">' + items + "</ul>";
-    var rest = all.length - shown.length;
-    if (rest > 0) {
-      html +=
-        '<p class="popup-more">+ ' + rest + (rest === 1 ? " tip más" : " tips más") +
-        ' en <a href="#lugares">Lugares</a></p>';
-    }
-    return html;
-  }
-
-  function badgeHtml(text, color) {
-    return '<span class="popup-badge" style="background:' + color + ';">' + escapeHtml(text) + "</span>";
-  }
-
-  function stopPopupHtml(stop) {
-    var depart = stop.nights ? addDaysISO(stop.arrive, stop.nights) : stop.arrive;
-    var html = '<p class="popup-title">' + escapeHtml(stop.city) + "</p>";
-    if (!stop.isHome) {
-      html += '<p class="popup-sub">' + escapeHtml(stop.country || "") + "</p>";
-      html += "<p>" + formatDateEs(stop.arrive) + " → " + formatDateEs(depart);
-      html += " · " + (stop.nights || 0) + (stop.nights === 1 ? " noche" : " noches") + "</p>";
-      if (stop.lodging) html += "<p>" + escapeHtml(stop.lodging) + "</p>";
-      if (stop.summary) html += "<p>" + escapeHtml(stop.summary) + "</p>";
-      html += badgeHtml(bookingLabel(stop.booking), bookingColor(stop.booking));
-      html += badgeHtml(stop.fix === "fijo" ? "Fijo" : "Flexible", stop.fix === "fijo" ? cssVar("--azul", "#2c4a5e") : cssVar("--terracotta", "#c1603f"));
-    } else {
-      html += "<p>Casa — Bogotá</p>";
-    }
-    html += placeImageHtml(stop.id);
-    html += placeTipsHtml(stop.id, POPUP_TIPS);
-    return html;
-  }
-
-  function daytripPopupHtml(trip) {
-    var html = '<p class="popup-title">' + escapeHtml(trip.name) + "</p>";
-    html += '<p class="popup-sub">' + formatDateEs(trip.date) + "</p>";
-    if (trip.summary) html += "<p>" + escapeHtml(trip.summary) + "</p>";
-    html += badgeHtml(bookingLabel(trip.booking), bookingColor(trip.booking));
-    html += badgeHtml(trip.fix === "fijo" ? "Fijo" : "Flexible", trip.fix === "fijo" ? cssVar("--azul", "#2c4a5e") : cssVar("--terracotta", "#c1603f"));
-    html += placeImageHtml(trip.id);
-    html += placeTipsHtml(trip.id, POPUP_TIPS);
-    return html;
-  }
-
-  function legPopupHtml(leg) {
-    var from = stopsById[leg.fromId];
-    var to = stopsById[leg.toId];
-    var fromName = from ? from.city : leg.fromId;
-    var toName = to ? to.city : leg.toId;
-    var html = '<p class="popup-title">' + escapeHtml(fromName) + " → " + escapeHtml(toName) + "</p>";
-    html += '<p class="popup-sub">' + (MODE_LABELS[leg.mode] || leg.mode) + " · " + formatDateEs(leg.date) + "</p>";
-    var times = [];
-    if (leg.depart) times.push("Sale " + leg.depart);
-    if (leg.arrive) times.push("Llega " + leg.arrive + (leg.arriveNextDay ? " (+1 día)" : ""));
-    if (times.length) html += "<p>" + times.join(" · ") + "</p>";
-    if (leg.duration) html += "<p>Duración: " + escapeHtml(leg.duration) + "</p>";
-    if (leg.operator) html += "<p>" + escapeHtml(leg.operator) + "</p>";
-    if (leg.price) html += "<p>Precio: " + escapeHtml(leg.price) + "</p>";
-    if (leg.notes) html += "<p>" + escapeHtml(leg.notes) + "</p>";
-    html += badgeHtml(bookingLabel(leg.booking), bookingColor(leg.booking));
-    html += badgeHtml(leg.fix === "fijo" ? "Fijo" : "Flexible", leg.fix === "fijo" ? cssVar("--azul", "#2c4a5e") : cssVar("--terracotta", "#c1603f"));
-    return html;
-  }
-
-  function initMap() {
-    var mapNode = document.getElementById("map");
-    if (!mapNode) return;
-
-    if (typeof L === "undefined") {
-      showEmpty("map-empty", true);
-      document.getElementById("map-empty").textContent = "No se pudo cargar Leaflet (sin conexión al CDN).";
-      return;
-    }
-
-    if (!STOPS.length) {
-      showEmpty("map-empty", true);
-      return;
-    }
-
-    map = L.map("map", { scrollWheelZoom: true });
-
-    // -------------------------------------------------------------------
-    // Teselas (fondo del mapa)
-    //
-    // No se puede usar tile.openstreetmap.org directamente: su política de uso
-    // bloquea las peticiones sin cabecera Referer, que es justo lo que manda el
-    // navegador al abrir este archivo con file://. CARTO tampoco sirve: desde
-    // 2024 devuelve una imagen "API KEY REQUIRED" en vez del mapa.
-    //
-    // Esri (ArcGIS Online) publica estos fondos sin llave y sin exigir Referer,
-    // así que funcionan abriendo el index.html con doble clic.
-    // -------------------------------------------------------------------
-    var ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
-    var ESRI_ATTR = 'Teselas &copy; <a href="https://www.esri.com">Esri</a> y colaboradores';
-
-    function esriLayer(service, attr) {
-      return L.tileLayer(ESRI + service + "/MapServer/tile/{z}/{y}/{x}", {
-        maxZoom: 18,
-        attribution: attr || ESRI_ATTR,
-      });
-    }
-
-    var baseLayers = {
-      "Calles": esriLayer("World_Street_Map"),
-      "Relieve": esriLayer("World_Topo_Map"),
-      "Satélite": esriLayer("World_Imagery"),
-      "Gris claro": esriLayer("Canvas/World_Light_Gray_Base"),
-      "Gris oscuro": esriLayer("Canvas/World_Dark_Gray_Base"),
-      // Solo funciona si el sitio se sirve por HTTP (python3 -m http.server).
-      "OpenStreetMap (requiere servidor local)": L.tileLayer(
-        "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        {
-          maxZoom: 19,
-          attribution:
-            '&copy; colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-        }
-      ),
-    };
-
-    // Fondo inicial según el tema del sistema.
-    var prefersDark = false;
-    try {
-      prefersDark = !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    } catch (e) {
-      prefersDark = false;
-    }
-    (prefersDark ? baseLayers["Gris oscuro"] : baseLayers["Calles"]).addTo(map);
-
-    L.control.layers(baseLayers, null, { position: "topright", collapsed: true }).addTo(map);
-
-    // En móvil, un mapa a pantalla casi completa atrapa el scroll: arrastrar
-    // con el dedo mueve el mapa y la página no baja. Hasta el primer toque el
-    // mapa queda inerte y el dedo desliza la página por encima.
-    setupTouchGate();
-
-    var stopsLayer = L.layerGroup().addTo(map);
-    daytripsLayer = L.layerGroup().addTo(map);
-
-    // orden cronológico: ordenamos por arrive para numerar (bogota como origen, sin número)
-    var orderable = STOPS.filter(function (s) { return !s.isHome; }).slice().sort(function (a, b) {
-      return (a.arrive || "").localeCompare(b.arrive || "");
-    });
-    var numberById = {};
-    orderable.forEach(function (s, i) { numberById[s.id] = i + 1; });
-
-    STOPS.forEach(function (stop) {
-      if (typeof stop.lat !== "number" || typeof stop.lng !== "number") return;
-      var latlng = stopLatLng(stop);
-      allBoundsLatLngs.push(latlng);
-      var marker = L.marker(latlng, { icon: makeStopIcon(stop, numberById[stop.id]) });
-      marker.bindPopup(stopPopupHtml(stop), POPUP_OPTS);
-      marker.addTo(stopsLayer);
-      markersByStopId[stop.id] = marker;
-    });
-
-    DAYTRIPS.forEach(function (trip) {
-      if (typeof trip.lat !== "number" || typeof trip.lng !== "number") return;
-      var latlng = [trip.lat, trip.lng];
-      allBoundsLatLngs.push(latlng);
-      var marker = L.marker(latlng, { icon: makeDaytripIcon(trip) });
-      marker.bindPopup(daytripPopupHtml(trip), POPUP_OPTS);
-      marker.addTo(daytripsLayer);
-    });
-
-    LEGS.forEach(function (leg) {
-      var from = stopsById[leg.fromId];
-      var to = stopsById[leg.toId];
-      if (!from || !to) return;
-      var p0 = stopLatLng(from);
-      var p1 = stopLatLng(to);
-      var color = modeColor(leg.mode);
-      var dashArray = leg.fix === "flexible" ? "8, 8" : null;
-      var latlngs;
-      if (leg.mode === "avion") {
-        var control = controlPointFor(p0, p1, 0.18);
-        latlngs = quadraticBezierPoints(p0, control, p1, 48);
-      } else {
-        latlngs = [p0, p1];
-      }
-      var line = L.polyline(latlngs, {
-        color: color,
-        weight: 4,
-        opacity: 0.85,
-        dashArray: dashArray,
-      });
-      line.bindPopup(legPopupHtml(leg), POPUP_OPTS);
-      if (!legLayersByMode[leg.mode]) legLayersByMode[leg.mode] = L.layerGroup().addTo(map);
-      line.addTo(legLayersByMode[leg.mode]);
-    });
-
-    if (allBoundsLatLngs.length) {
-      map.fitBounds(allBoundsLatLngs, { padding: [30, 30] });
-    } else {
-      map.setView([42, 14], 5);
-    }
-
-    setupMapFilters();
-  }
-
-  function setupMapFilters() {
-    var daytripToggle = document.getElementById("filter-daytrips");
-    if (daytripToggle) {
-      daytripToggle.addEventListener("change", function () {
-        if (!daytripsLayer || !map) return;
-        if (daytripToggle.checked) map.addLayer(daytripsLayer);
-        else map.removeLayer(daytripsLayer);
-      });
-    }
-
-    qsa(".filter-mode").forEach(function (checkbox) {
-      checkbox.addEventListener("change", function () {
-        var mode = checkbox.getAttribute("data-mode");
-        var layer = legLayersByMode[mode];
-        if (!layer || !map) return;
-        if (checkbox.checked) map.addLayer(layer);
-        else map.removeLayer(layer);
-      });
-    });
-
-    var resetBtn = document.getElementById("btn-reset-view");
-    if (resetBtn) {
-      resetBtn.addEventListener("click", function () {
-        if (map && allBoundsLatLngs.length) {
-          map.fitBounds(allBoundsLatLngs, { padding: [30, 30] });
-        }
-      });
-    }
-  }
-
-  function focusOnStop(stopId) {
-    var marker = markersByStopId[stopId];
-    if (!marker || !map) return;
-    map.panTo(marker.getLatLng());
-    marker.openPopup();
-  }
-
-  /* ===========================================================
-     ITINERARIO
-     =========================================================== */
-
-  function renderItinerary() {
-    var container = document.getElementById("itinerary-list");
-    if (!container) return;
-    if (!DAYS.length) {
-      showEmpty("itinerary-empty", true);
-      return;
-    }
-
-    DAYS.forEach(function (day) {
-      var card = el("div", { class: "day-card", "data-fix": day.fix || "flexible", tabindex: "0" });
-      var weekday = day.weekday || (parseISODate(day.date) ? WEEKDAYS_ES[parseISODate(day.date).getUTCDay()] : "");
-      var head = el(
-        "div",
-        { class: "day-card__head" },
-        '<span class="day-card__date">' + escapeHtml(formatDateEs(day.date)) + '</span>' +
-          '<span class="day-card__weekday">' + escapeHtml(weekday) + '</span>' +
-          '<span class="day-card__title">' + escapeHtml(day.title || "") + "</span>"
-      );
-      card.appendChild(head);
-
-      var list = el("ul", { class: "day-card__items" });
-      safeArray(day.items).forEach(function (item) {
-        var li = el("li", { class: "day-item", "data-booking": item.booking || "no-aplica" });
-        li.innerHTML =
-          '<span class="day-item__time">' + escapeHtml(item.time || "") + "</span>" +
-          '<span class="day-item__text">' + escapeHtml(item.text || "") + "</span>";
-        list.appendChild(li);
-      });
-      card.appendChild(list);
-
-      if (day.baseId) {
-        card.addEventListener("click", function () { focusOnStop(day.baseId); });
-        card.addEventListener("mouseenter", function () { focusOnStop(day.baseId); });
-        card.addEventListener("keydown", function (e) {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            focusOnStop(day.baseId);
-          }
-        });
-      }
-
-      container.appendChild(card);
-    });
-  }
-
-  /* ===========================================================
-     TRAMOS (tabla)
-     =========================================================== */
-
-  function renderLegs() {
-    var tbody = document.getElementById("legs-tbody");
-    if (!tbody) return;
-    if (!LEGS.length) {
-      showEmpty("legs-empty", true);
-      return;
-    }
-
-    LEGS.forEach(function (leg) {
-      var from = stopsById[leg.fromId];
-      var to = stopsById[leg.toId];
-      var fromName = from ? from.city : leg.fromId;
-      var toName = to ? to.city : leg.toId;
-      var tr = el("tr", {});
-
-      function cell(label, html) {
-        var td = el("td", { "data-label": label });
-        td.innerHTML = html;
-        tr.appendChild(td);
-      }
-
-      cell("Fecha", escapeHtml(formatDateEs(leg.date)));
-      cell("Origen → Destino", escapeHtml(fromName) + " → " + escapeHtml(toName));
-      cell(
-        "Modo",
-        '<span class="mode-tag"><span class="mode-dot" style="background:' + modeColor(leg.mode) + ';"></span>' +
-          escapeHtml(MODE_LABELS[leg.mode] || leg.mode) + "</span>"
-      );
-      cell("Salida", escapeHtml(leg.depart || "—"));
-      cell("Llegada", escapeHtml(leg.arrive || "—") + (leg.arriveNextDay ? " (+1)" : ""));
-      cell("Duración", escapeHtml(leg.duration || "—"));
-      cell("Operador", escapeHtml(leg.operator || "—"));
-      cell("Precio", escapeHtml(leg.price || "—"));
-      cell(
-        "Estado",
-        '<span class="status-tag" style="background:' + bookingColor(leg.booking) + ';">' + escapeHtml(bookingLabel(leg.booking)) + "</span>"
-      );
-
-      tbody.appendChild(tr);
-    });
-  }
-
-  /* ===========================================================
-     DÓNDE DORMIR (candidatos de alojamiento)
-     =========================================================== */
-
+  var MODE_LABELS = { avion: "Avión", tren: "Tren", carro: "Carro", ferry: "Ferry", catamaran: "Catamarán" };
+  var MODE_ICONS = { avion: "✈", tren: "🚆", carro: "🚗", ferry: "⛴", catamaran: "⛴" };
   var TYPE_LABELS = {
-    hotel: "Hotel",
-    airbnb: "Airbnb",
-    apartamento: "Apartamento",
-    "b&b": "B&B",
-    pension: "Pensión",
-    apartman: "Apartman",
-    aparthotel: "Aparthotel",
+    hotel: "Hotel", airbnb: "Airbnb", apartamento: "Apartamento", "b&b": "B&B",
+    pension: "Pensión", apartman: "Apartman", aparthotel: "Aparthotel",
   };
 
-  function renderStays() {
-    var host = document.getElementById("stays-list");
-    if (!host) return;
+  function bookingColor(b) {
+    if (b === "comprado") return cssVar("--ok", "#4f7a4a");
+    if (b === "pendiente") return cssVar("--todo", "#c08a2e");
+    return cssVar("--neutral", "#9a9284");
+  }
+  function bookingLabel(b) {
+    if (b === "comprado") return "Comprado";
+    if (b === "pendiente") return "Pendiente";
+    if (b === "no-aplica") return "No aplica";
+    return b || "—";
+  }
+  function modeColor(mode) {
+    var map = { avion: "--mode-avion", tren: "--mode-tren", carro: "--mode-carro", ferry: "--mode-ferry", catamaran: "--mode-catamaran" };
+    return cssVar(map[mode] || "--mode-carro", "#7a7a7a");
+  }
 
-    var STAYS = safeObject(window.STAYS);
-    // Orden cronológico según las bases del viaje.
-    var ids = STOPS.filter(function (s) { return STAYS[s.id]; }).map(function (s) { return s.id; });
-    if (!ids.length) { showEmpty("stays-empty", true); return; }
+  /* ---------------------------------------------------------
+     Estado de la vista
+     --------------------------------------------------------- */
 
-    ids.forEach(function (id) {
-      var data = STAYS[id];
-      var stop = stopsById[id] || {};
+  var state = {
+    cityId: CITIES.length ? CITIES[0].id : null,
+    cityTab: "plan",
+    dayDate: null,
+    infoOpen: false,
+    infoTab: "mapa",
+  };
 
-      var block = el("div", { class: "stay-block" });
-      var head = el("div", { class: "stay-block__head" });
-      head.innerHTML =
-        '<h3 class="stay-block__city">' + escapeHtml(data.city || stop.city || id) + "</h3>" +
-        '<p class="stay-block__meta">' + escapeHtml(data.dates || "") +
-        (data.nights ? " · " + data.nights + (data.nights === 1 ? " noche" : " noches") : "") + "</p>";
-      if (data.areaAdvice) head.innerHTML += '<p class="stay-block__advice">' + escapeHtml(data.areaAdvice) + "</p>";
-      if (data.avoid) head.innerHTML += '<p class="stay-block__avoid"><strong>Evitar:</strong> ' + escapeHtml(data.avoid) + "</p>";
-      block.appendChild(head);
+  // Los días de vuelo internacional no duermen en ninguna base (baseId null).
+  // Para que no queden invisibles, el de ida se engancha a la primera ciudad
+  // y el de regreso a la última.
+  var dayCity = {};
+  (function assignDays() {
+    var first = CITIES.length ? CITIES[0].id : null;
+    var last = CITIES.length ? CITIES[CITIES.length - 1].id : null;
+    var firstArrive = CITIES.length ? CITIES[0].arrive : null;
+    DAYS.forEach(function (d) {
+      if (d.baseId) { dayCity[d.date] = d.baseId; return; }
+      dayCity[d.date] = (firstArrive && String(d.date) < String(firstArrive)) ? first : last;
+    });
+  })();
 
-      var grid = el("div", { class: "stay-cards" });
-      (data.candidates || []).forEach(function (c) {
-        var card = el("article", { class: "stay-card" + (c.overBudget ? " stay-card--premium" : "") });
-        var typeLabel = TYPE_LABELS[String(c.type || "").toLowerCase()] || c.type || "";
-        var html = "";
-        html += '<div class="stay-card__top">';
-        html += '<h4 class="stay-card__name">' + escapeHtml(c.name || "") + "</h4>";
-        if (typeLabel) html += '<span class="stay-card__type">' + escapeHtml(typeLabel) + "</span>";
-        html += "</div>";
-        if (c.overBudget) html += '<p class="stay-card__flag">Por encima del presupuesto</p>';
-        if (c.area) html += '<p class="stay-card__area">' + escapeHtml(c.area) + "</p>";
-        html += '<dl class="stay-card__facts">';
-        if (c.price) html += "<dt>Precio</dt><dd>" + escapeHtml(c.price) + "</dd>";
-        if (c.rating) html += "<dt>Reseñas</dt><dd>" + escapeHtml(c.rating) + "</dd>";
-        html += "</dl>";
-        if (c.why) html += '<p class="stay-card__why">' + escapeHtml(c.why) + "</p>";
-        if (c.watch) html += '<p class="stay-card__watch"><strong>Ojo:</strong> ' + escapeHtml(c.watch) + "</p>";
-        if (c.url) {
-          html += '<a class="stay-card__link" href="' + escapeHtml(c.url) + '" target="_blank" rel="noopener">Ver el alojamiento →</a>';
-        }
-        card.innerHTML = html;
-        grid.appendChild(card);
-      });
-      block.appendChild(grid);
-      host.appendChild(block);
+  function daysOfCity(cityId) {
+    return DAYS.filter(function (d) { return dayCity[d.date] === cityId; });
+  }
+  function daytripsOfCity(cityId) {
+    return DAYTRIPS.filter(function (t) { return t.baseId === cityId; });
+  }
+  function legsOfDate(date) {
+    return LEGS.filter(function (l) { return l.date === date; });
+  }
+
+  /* ---------------------------------------------------------
+     Héroe: fechas, cuenta regresiva, tema
+     --------------------------------------------------------- */
+
+  function renderHero() {
+    if (TRIP.subtitle) {
+      var sub = byId("hero-sub");
+      if (sub) sub.textContent = TRIP.subtitle;
+    }
+    if (TRIP.start && TRIP.end) {
+      var pd = byId("pill-dates");
+      if (pd) pd.textContent = fmtDate(TRIP.start) + " → " + fmtDate(TRIP.end) + " 2027";
+    }
+    if (TRIP.nights) {
+      var pn = byId("pill-nights");
+      if (pn) pn.textContent = TRIP.nights + " noches";
+    }
+    var pc = byId("pill-countdown");
+    if (pc) {
+      var n = daysUntil(TRIP.start);
+      if (n === null) pc.hidden = true;
+      else if (n > 0) pc.textContent = "Faltan " + n + " días";
+      else if (n === 0) pc.textContent = "¡Hoy se viaja!";
+      else pc.textContent = "Viaje terminado";
+    }
+  }
+
+  function setupTheme() {
+    var btn = byId("btn-theme");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      var cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      var next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      storeSet("eurotrip-theme", next);
+      // El mapa lee sus colores del CSS: hay que repintarlo.
+      if (map) { rebuildMapLayers(); }
     });
   }
 
-  /* ===========================================================
-     DÍAS FLEXIBLES (escenarios)
-     =========================================================== */
+  /* ---------------------------------------------------------
+     Navegación: chips de ciudad
+     --------------------------------------------------------- */
+
+  function renderCities() {
+    var nav = byId("cities-nav");
+    if (!nav) return;
+    nav.innerHTML = "";
+
+    CITIES.forEach(function (city, i) {
+      var btn = el("button", {
+        type: "button",
+        class: "city" + (city.fix === "flexible" ? " city--flexible" : "") + (city.id === state.cityId ? " active" : ""),
+        "data-city": city.id,
+      });
+      btn.innerHTML =
+        "<span>" + (i + 1) + ". " + escapeHtml(city.city) + "</span>" +
+        "<small>" + escapeHtml(fmtShort(city.arrive)) + " · " + city.nights + (city.nights === 1 ? " noche" : " noches") + "</small>";
+      btn.addEventListener("click", function () { selectCity(city.id); });
+      nav.appendChild(btn);
+    });
+  }
+
+  function selectCity(cityId) {
+    state.cityId = cityId;
+    state.dayDate = null;
+    if (state.infoOpen) closeInfo();
+    renderCities();
+    renderDayChips();
+    renderCityBody();
+    var active = document.querySelector(".city.active");
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+    var tabs = byId("city-tabs");
+    if (tabs && tabs.scrollIntoView) tabs.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  /* ---------------------------------------------------------
+     Pestañas de ciudad
+     --------------------------------------------------------- */
+
+  function setupCityTabs() {
+    var tabs = byId("city-tabs");
+    if (!tabs) return;
+    tabs.addEventListener("click", function (ev) {
+      var btn = ev.target.closest("[data-tab]");
+      if (!btn) return;
+      state.cityTab = btn.getAttribute("data-tab");
+      Array.prototype.forEach.call(tabs.querySelectorAll(".tab"), function (t) {
+        t.classList.toggle("active", t === btn);
+      });
+      renderDayChips();
+      renderCityBody();
+    });
+  }
+
+  /* ---------------------------------------------------------
+     Chips de día (solo en la pestaña Plan)
+     --------------------------------------------------------- */
+
+  function renderDayChips() {
+    var host = byId("day-chips");
+    if (!host) return;
+    host.innerHTML = "";
+
+    if (state.cityTab !== "plan") { host.hidden = true; return; }
+    host.hidden = false;
+
+    var days = daysOfCity(state.cityId);
+    if (!days.length) { host.hidden = true; return; }
+
+    if (!state.dayDate || !days.some(function (d) { return d.date === state.dayDate; })) {
+      state.dayDate = days[0].date;
+    }
+
+    days.forEach(function (day, i) {
+      var chip = el("button", {
+        type: "button",
+        class: "day-chip" + (day.date === state.dayDate ? " active" : ""),
+        role: "tab",
+        "aria-selected": day.date === state.dayDate ? "true" : "false",
+      });
+      chip.innerHTML =
+        '<span class="day-chip-n">Día ' + (i + 1) + "</span>" +
+        '<span class="day-chip-fecha">' + escapeHtml(fmtShort(day.date)) + "</span>";
+      chip.addEventListener("click", function () {
+        state.dayDate = day.date;
+        renderDayChips();
+        renderCityBody();
+      });
+      host.appendChild(chip);
+    });
+  }
+
+  /* ---------------------------------------------------------
+     Cuerpo de la ciudad
+     --------------------------------------------------------- */
+
+  function cityHeaderHtml(city) {
+    var depart = addDays(city.arrive, city.nights);
+    var html = "";
+    html += '<div class="city-summary">';
+    html += "<div><h2>" + escapeHtml(city.city) + "</h2>";
+    html += "<p>" + escapeHtml(city.summary || "") + "</p></div>";
+    html += '<span class="zone-tag zone-tag--' + (city.fix === "fijo" ? "fijo" : "flexible") + '">' +
+      (city.fix === "fijo" ? "Fijo" : "Flexible") + "</span>";
+    html += "</div>";
+    html += '<div class="city-meta">';
+    html += '<span class="meta-tag">' + escapeHtml(city.country || "") + "</span>";
+    html += '<span class="meta-tag">' + escapeHtml(fmtDate(city.arrive)) + " → " + escapeHtml(fmtDate(depart)) + "</span>";
+    html += '<span class="meta-tag">' + city.nights + (city.nights === 1 ? " noche" : " noches") + "</span>";
+    if (city.lodging) html += '<span class="meta-tag">' + escapeHtml(city.lodging) + "</span>";
+    html += "</div>";
+    return html;
+  }
+
+  function renderCityBody() {
+    var host = byId("city-body");
+    if (!host) return;
+    host.innerHTML = "";
+
+    var city = stopsById[state.cityId];
+    if (!city) {
+      host.innerHTML = '<p class="empty-note">No hay datos de esta ciudad.</p>';
+      return;
+    }
+
+    host.insertAdjacentHTML("beforeend", cityHeaderHtml(city));
+
+    if (state.cityTab === "plan") renderCityPlan(host, city);
+    else if (state.cityTab === "dormir") renderCityStays(host, city);
+    else renderCityPlace(host, city);
+  }
+
+  /* ---- Pestaña Plan: línea de tiempo del día ---- */
+
+  function renderCityPlan(host, city) {
+    var days = daysOfCity(city.id);
+    if (!days.length) {
+      host.insertAdjacentHTML("beforeend", '<p class="empty-note">No hay días cargados para esta ciudad.</p>');
+      return;
+    }
+    var idx = Math.max(0, days.findIndex(function (d) { return d.date === state.dayDate; }));
+    var day = days[idx];
+
+    var html = "";
+    html += '<p class="day-head"><span class="day-head-n">Día ' + (idx + 1) + " · </span>" + escapeHtml(day.title || "") + "</p>";
+    html += '<p class="day-sub">' + escapeHtml(day.weekday) + " " + escapeHtml(fmtDate(day.date)) + " de 2027</p>";
+
+    // Traslados de ese día, como contexto antes del plan.
+    var legs = legsOfDate(day.date);
+    if (legs.length) {
+      html += '<div class="fixed-card"><p class="fixed-title">Traslados de hoy</p>';
+      legs.forEach(function (l) {
+        var from = stopsById[l.fromId], to = stopsById[l.toId];
+        html += '<div class="fixed-row"><span>' +
+          escapeHtml((from ? from.city : l.fromId) + " → " + (to ? to.city : l.toId)) + "</span><strong>" +
+          escapeHtml(MODE_LABELS[l.mode] || l.mode) + (l.depart ? " " + escapeHtml(l.depart) : "") +
+          (l.duration ? " · " + escapeHtml(l.duration) : "") + "</strong></div>";
+      });
+      html += "</div>";
+    }
+
+    html += '<div class="timeline">';
+    (day.items || []).forEach(function (item) {
+      var cls = "timeline-item";
+      if (item.booking === "pendiente") cls += " pendiente";
+      else if (item.booking === "no-aplica") cls += " libre";
+      html += '<div class="' + cls + '">';
+      html += "<time>" + escapeHtml(item.time || "—") + "</time>";
+      html += "<p>" + escapeHtml(item.text || "");
+      if (item.booking === "pendiente") html += '<span class="item-tag">Reservar</span>';
+      html += "</p></div>";
+    });
+    html += "</div>";
+
+    var pend = (day.items || []).filter(function (i) { return i.booking === "pendiente"; }).length;
+    html += '<p class="day-stats">' + (day.items || []).length + " cosas en el plan · " +
+      (pend ? pend + " por reservar" : "nada por reservar hoy") + "</p>";
+
+    host.insertAdjacentHTML("beforeend", html);
+
+    // Excursiones con base en esta ciudad.
+    var trips = daytripsOfCity(city.id);
+    if (trips.length) {
+      var box = el("div");
+      var inner = '<p class="zone">Excursiones desde ' + escapeHtml(city.city) + "</p>";
+      trips.forEach(function (t) {
+        inner += '<div class="trip-row">';
+        inner += '<div class="trip-row__date">' + escapeHtml(fmtShort(t.date)) + "</div>";
+        inner += '<div class="trip-row__body"><h4>' + escapeHtml(t.name) + "</h4>";
+        inner += "<p>" + escapeHtml(t.summary || "") + "</p></div></div>";
+      });
+      box.innerHTML = inner;
+      host.appendChild(box);
+    }
+  }
+
+  /* ---- Pestaña Dormir ---- */
+
+  function renderCityStays(host, city) {
+    var data = STAYS[city.id];
+    if (!data || !(data.candidates || []).length) {
+      host.insertAdjacentHTML("beforeend",
+        '<div class="fixed-card"><p class="fixed-title">Sin candidatos todavía</p>' +
+        "<p>Esta parada es flexible, así que todavía no buscamos alojamiento. " +
+        "La búsqueda se hizo primero para las ocho bases fijas del viaje.</p></div>");
+      return;
+    }
+
+    var head = "";
+    if (data.areaAdvice) {
+      head += '<div class="fixed-card"><p class="fixed-title">En qué zona dormir</p><p>' +
+        escapeHtml(data.areaAdvice) + "</p>";
+      if (data.avoid) head += '<p style="margin-top:7px"><strong>Evitar:</strong> ' + escapeHtml(data.avoid) + "</p>";
+      head += "</div>";
+    }
+    host.insertAdjacentHTML("beforeend", head);
+
+    var grid = el("div", { class: "stay-cards-grid" });
+    data.candidates.forEach(function (c) {
+      var card = el("article", { class: "stay-card" + (c.overBudget ? " stay-card--premium" : "") });
+      var t = TYPE_LABELS[String(c.type || "").toLowerCase()] || c.type || "";
+      var h = "";
+      h += '<div class="stay-card__top"><h4 class="stay-card__name">' + escapeHtml(c.name || "") + "</h4>";
+      if (t) h += '<span class="stay-card__type">' + escapeHtml(t) + "</span>";
+      h += "</div>";
+      if (c.overBudget) h += '<p class="stay-card__flag">Por encima del presupuesto</p>';
+      if (c.area) h += '<p class="stay-card__area">' + escapeHtml(c.area) + "</p>";
+      h += '<dl class="stay-card__facts">';
+      if (c.price) h += "<dt>Precio</dt><dd>" + escapeHtml(c.price) + "</dd>";
+      if (c.rating) h += "<dt>Reseñas</dt><dd>" + escapeHtml(c.rating) + "</dd>";
+      h += "</dl>";
+      if (c.why) h += '<p class="stay-card__why">' + escapeHtml(c.why) + "</p>";
+      if (c.watch) h += '<p class="stay-card__watch"><strong>Ojo:</strong> ' + escapeHtml(c.watch) + "</p>";
+      if (c.url) h += '<a class="stay-card__link" href="' + escapeHtml(c.url) + '" target="_blank" rel="noopener">Ver el alojamiento →</a>';
+      card.innerHTML = h;
+      grid.appendChild(card);
+    });
+    host.appendChild(grid);
+  }
+
+  /* ---- Pestaña El lugar: foto y tips (ciudad + excursiones) ---- */
+
+  function placeBlockHtml(id, titulo) {
+    var place = PLACES[id];
+    if (!place) return "";
+    var h = "";
+    if (titulo) h += '<p class="zone">' + escapeHtml(titulo) + "</p>";
+    if (place.image && place.image.url) {
+      h += '<div class="place-hero"><img src="' + escapeHtml(place.image.url) + '" alt="' +
+        escapeHtml(place.image.alt || place.name) + '" loading="lazy" ' +
+        "onerror=\"this.parentNode.innerHTML='<div class=&quot;place-hero__fallback&quot;>" +
+        escapeHtml(place.name) + "</div>'\"></div>";
+      if (place.image.credit) {
+        h += '<p class="place-credit">Foto: ' + escapeHtml(place.image.credit) +
+          (place.image.license ? " · " + escapeHtml(place.image.license) : "") + "</p>";
+      }
+    } else {
+      h += '<div class="place-hero"><div class="place-hero__fallback">' + escapeHtml(place.name) + "</div></div>";
+    }
+    if ((place.tips || []).length) {
+      h += '<ul class="tip-list">';
+      place.tips.forEach(function (t) {
+        h += "<li><strong>" + escapeHtml(t.title || "") + "</strong><span>" + escapeHtml(t.text || "") + "</span></li>";
+      });
+      h += "</ul>";
+    }
+    return h;
+  }
+
+  function renderCityPlace(host, city) {
+    var h = placeBlockHtml(city.id, null);
+    if (!h) h = '<p class="empty-note">Todavía no hay tips para este lugar.</p>';
+
+    // Las excursiones de la ciudad van en colapsables, para no alargar tanto.
+    var trips = daytripsOfCity(city.id).filter(function (t) { return PLACES[t.id]; });
+    host.insertAdjacentHTML("beforeend", h);
+
+    if (trips.length) {
+      host.insertAdjacentHTML("beforeend", '<p class="zone">Excursiones</p>');
+      trips.forEach(function (t) {
+        var wrap = el("div", { class: "colapsable" });
+        var tipCount = (PLACES[t.id].tips || []).length;
+        var toggle = el("button", { type: "button", class: "colapsable-toggle" });
+        toggle.innerHTML =
+          "<span>" + escapeHtml(t.name) +
+          '<span class="colapsable-resumen">' + escapeHtml(fmtShort(t.date)) + " · " + tipCount + " tips</span></span>" +
+          '<span class="colapsable-chevron" aria-hidden="true">⌄</span>';
+        var body = el("div", { class: "colapsable-contenido" }, placeBlockHtml(t.id, null));
+        body.hidden = true;
+        toggle.addEventListener("click", function () {
+          var open = wrap.classList.toggle("abierto");
+          body.hidden = !open;
+        });
+        wrap.appendChild(toggle);
+        wrap.appendChild(body);
+        host.appendChild(wrap);
+      });
+    }
+  }
+
+  /* ---------------------------------------------------------
+     Vista de información del viaje
+     --------------------------------------------------------- */
+
+  function openInfo() {
+    state.infoOpen = true;
+    byId("city-view").hidden = true;
+    byId("info-view").hidden = false;
+    byId("btn-info-label").textContent = "Volver al itinerario";
+    byId("btn-info").classList.add("abierto");
+    byId("cities-nav").classList.add("inactive");
+    if (state.infoTab === "mapa" && map && map.invalidateSize) {
+      setTimeout(function () { map.invalidateSize(); fitAll(); }, 60);
+    }
+  }
+
+  function closeInfo() {
+    state.infoOpen = false;
+    byId("info-view").hidden = true;
+    byId("city-view").hidden = false;
+    byId("btn-info-label").textContent = "Ver información del viaje";
+    byId("btn-info").classList.remove("abierto");
+    byId("cities-nav").classList.remove("inactive");
+  }
+
+  function setupInfoView() {
+    var btn = byId("btn-info");
+    if (btn) {
+      btn.addEventListener("click", function () {
+        if (state.infoOpen) closeInfo(); else openInfo();
+      });
+    }
+    var tabs = byId("info-tabs");
+    if (!tabs) return;
+    tabs.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-itab]");
+      if (!b) return;
+      state.infoTab = b.getAttribute("data-itab");
+      Array.prototype.forEach.call(tabs.querySelectorAll(".tab"), function (t) {
+        t.classList.toggle("active", t === b);
+      });
+      ["mapa", "tramos", "flexibles", "checklist"].forEach(function (name) {
+        var panel = byId("ipanel-" + name);
+        if (panel) panel.hidden = name !== state.infoTab;
+      });
+      if (state.infoTab === "mapa" && map && map.invalidateSize) {
+        setTimeout(function () { map.invalidateSize(); }, 60);
+      }
+    });
+  }
+
+  /* ---- Tramos ---- */
+
+  function renderLegs() {
+    var host = byId("legs-list");
+    if (!host) return;
+    if (!LEGS.length) { showEmpty("legs-empty", true); return; }
+
+    LEGS.forEach(function (leg) {
+      var from = stopsById[leg.fromId], to = stopsById[leg.toId];
+      var row = el("div", { class: "leg-row" });
+
+      var top = el("button", { type: "button", class: "leg-top" });
+      top.innerHTML =
+        '<span class="leg-icon" style="background:' + modeColor(leg.mode) + '">' + (MODE_ICONS[leg.mode] || "•") + "</span>" +
+        '<span class="leg-main"><span class="leg-route">' +
+        escapeHtml((from ? from.city : leg.fromId) + " → " + (to ? to.city : leg.toId)) + "</span>" +
+        '<span class="leg-sub">' + escapeHtml(MODE_LABELS[leg.mode] || leg.mode) +
+        (leg.duration ? " · " + escapeHtml(leg.duration) : "") +
+        (leg.fix === "flexible" ? " · flexible" : "") + "</span></span>" +
+        '<span class="leg-when">' + escapeHtml(fmtShort(leg.date)) +
+        (leg.depart ? "<br>" + escapeHtml(leg.depart) : "") + "</span>";
+
+      var detail = el("div", { class: "leg-detail" });
+      var dh = "<dl>";
+      if (leg.depart) dh += "<dt>Salida</dt><dd>" + escapeHtml(leg.depart) + "</dd>";
+      if (leg.arrive) dh += "<dt>Llegada</dt><dd>" + escapeHtml(leg.arrive) + (leg.arriveNextDay ? " (día siguiente)" : "") + "</dd>";
+      if (leg.operator) dh += "<dt>Operador</dt><dd>" + escapeHtml(leg.operator) + "</dd>";
+      if (leg.price) dh += "<dt>Precio</dt><dd>" + escapeHtml(leg.price) + "</dd>";
+      dh += "<dt>Estado</dt><dd>" + escapeHtml(bookingLabel(leg.booking)) + "</dd>";
+      dh += "</dl>";
+      if (leg.notes) dh += '<p class="leg-notes">' + escapeHtml(leg.notes) + "</p>";
+      detail.innerHTML = dh;
+      detail.hidden = true;
+
+      top.addEventListener("click", function () { detail.hidden = !detail.hidden; });
+      row.appendChild(top);
+      row.appendChild(detail);
+      host.appendChild(row);
+    });
+  }
+
+  /* ---- Escenarios ---- */
 
   function renderScenarios() {
-    var grid = document.getElementById("scenarios-grid");
-    if (!grid) return;
-
-    var SCENARIOS = safeArray(window.SCENARIOS);
+    var host = byId("scenarios-list");
+    if (!host) return;
     if (!SCENARIOS.length) { showEmpty("scenarios-empty", true); return; }
 
     SCENARIOS.forEach(function (sc) {
@@ -722,204 +628,505 @@
       if (sc.status === "elegido") cls += " scenario-card--current";
       if (sc.status === "descartado") cls += " scenario-card--dropped";
       var card = el("article", { class: cls });
-      var html = "";
-      html += '<div class="scenario-card__top">';
-      html += '<h3 class="scenario-card__name">' + escapeHtml(sc.name || "") + "</h3>";
-      if (sc.tag) html += '<span class="scenario-card__tag">' + escapeHtml(sc.tag) + "</span>";
-      html += "</div>";
-      if (sc.nights) html += '<p class="scenario-card__nights">' + escapeHtml(sc.nights) + "</p>";
-      if (sc.summary) html += '<p class="scenario-card__summary">' + escapeHtml(sc.summary) + "</p>";
-      if (Array.isArray(sc.changes) && sc.changes.length) {
-        html += '<ul class="scenario-card__changes">';
-        sc.changes.forEach(function (ch) {
-          html += "<li><span>" + escapeHtml(ch.label || "") + "</span><strong>" + escapeHtml(ch.value || "") + "</strong></li>";
+      var h = '<div class="scenario-card__top"><h3 class="scenario-card__name">' + escapeHtml(sc.name || "") + "</h3>";
+      if (sc.tag) h += '<span class="scenario-card__tag">' + escapeHtml(sc.tag) + "</span>";
+      h += "</div>";
+      if (sc.nights) h += '<p class="scenario-card__nights">' + escapeHtml(sc.nights) + "</p>";
+      if (sc.summary) h += '<p class="scenario-card__summary">' + escapeHtml(sc.summary) + "</p>";
+      if ((sc.changes || []).length) {
+        h += '<ul class="scenario-card__changes">';
+        sc.changes.forEach(function (c) {
+          h += "<li><span>" + escapeHtml(c.label || "") + "</span><strong>" + escapeHtml(c.value || "") + "</strong></li>";
         });
-        html += "</ul>";
+        h += "</ul>";
       }
-      if (sc.pros) html += '<p class="scenario-card__pro"><strong>A favor:</strong> ' + escapeHtml(sc.pros) + "</p>";
-      if (sc.cons) html += '<p class="scenario-card__con"><strong>En contra:</strong> ' + escapeHtml(sc.cons) + "</p>";
-      card.innerHTML = html;
-      grid.appendChild(card);
+      if (sc.pros) h += '<p class="scenario-card__pro"><strong>A favor:</strong> ' + escapeHtml(sc.pros) + "</p>";
+      if (sc.cons) h += '<p class="scenario-card__con"><strong>En contra:</strong> ' + escapeHtml(sc.cons) + "</p>";
+      card.innerHTML = h;
+      host.appendChild(card);
     });
   }
 
-  /* ===========================================================
-     LUGARES
-     =========================================================== */
+  /* ---- Checklist ---- */
 
-  function renderPlaces() {
-    var grid = document.getElementById("places-grid");
-    if (!grid) return;
+  var CHECK_KEY = "eurotrip2027_checklist_v1";
 
-    var ids = [];
-    STOPS.forEach(function (s) { if (s && s.id && ids.indexOf(s.id) === -1) ids.push(s.id); });
-    DAYTRIPS.forEach(function (d) { if (d && d.id && ids.indexOf(d.id) === -1) ids.push(d.id); });
-
-    var rendered = 0;
-    ids.forEach(function (id) {
-      var place = PLACES[id];
-      if (!place) return; // falta la entrada: se omite en silencio
-      rendered++;
-
-      var card = el("div", { class: "place-card" });
-      var imgWrap = el("div", { class: "place-card__img-wrap" });
-
-      if (place.image && place.image.url) {
-        var img = el("img", {
-          class: "place-card__img",
-          src: place.image.url,
-          alt: place.image.alt || place.name || "",
-          loading: "lazy",
-        });
-        img.addEventListener("error", function () {
-          imgWrap.innerHTML = '<div class="place-card__img-fallback">' + escapeHtml(place.name || id) + "</div>";
-        });
-        imgWrap.appendChild(img);
-      } else {
-        imgWrap.innerHTML = '<div class="place-card__img-fallback">' + escapeHtml(place.name || id) + "</div>";
-      }
-      card.appendChild(imgWrap);
-
-      var body = el("div", { class: "place-card__body" });
-      body.innerHTML = '<h3 class="place-card__name">' + escapeHtml(place.name || id) + "</h3>";
-      if (Array.isArray(place.tips) && place.tips.length) {
-        var tipsHtml = place.tips
-          .map(function (t) {
-            return "<li><strong>" + escapeHtml(t.title || "") + ":</strong> " + escapeHtml(t.text || "") + "</li>";
-          })
-          .join("");
-        body.innerHTML += '<ul class="place-card__tips">' + tipsHtml + "</ul>";
-      }
-      // Crédito de la foto: lo piden las licencias CC BY / CC BY-SA.
-      if (place.image && place.image.credit) {
-        body.innerHTML +=
-          '<p class="place-card__credit">Foto: ' + escapeHtml(place.image.credit) +
-          (place.image.license ? " · " + escapeHtml(place.image.license) : "") + "</p>";
-      }
-      card.appendChild(body);
-      grid.appendChild(card);
-    });
-
-    if (!rendered) showEmpty("places-empty", true);
+  function loadChecks() {
+    try { var raw = storeGet(CHECK_KEY); return raw ? JSON.parse(raw) : {}; } catch (e) { return {}; }
   }
-
-  /* ===========================================================
-     CHECKLIST
-     =========================================================== */
+  function saveChecks(s) { storeSet(CHECK_KEY, JSON.stringify(s)); }
 
   function renderChecklist() {
-    var groupsContainer = document.getElementById("checklist-groups");
-    if (!groupsContainer) return;
-    if (!CHECKLIST.length) {
-      showEmpty("checklist-empty", true);
-      return;
-    }
+    var host = byId("checklist-groups");
+    if (!host) return;
+    if (!CHECKLIST.length) { showEmpty("checklist-empty", true); return; }
 
-    var state = loadChecklistState();
-
-    var groupOrder = [];
-    var groupedItems = {};
-    CHECKLIST.forEach(function (item) {
-      var group = item.group || "Otros";
-      if (!groupedItems[group]) {
-        groupedItems[group] = [];
-        groupOrder.push(group);
-      }
-      groupedItems[group].push(item);
+    var checks = loadChecks();
+    var groups = {};
+    CHECKLIST.forEach(function (it) {
+      var g = it.group || "Otros";
+      (groups[g] = groups[g] || []).push(it);
     });
 
-    function isChecked(item) {
-      if (Object.prototype.hasOwnProperty.call(state, item.id)) return !!state[item.id];
-      return item.booking === "comprado";
-    }
-
     function updateCounters() {
-      var totalAll = 0;
-      var doneAll = 0;
-      groupOrder.forEach(function (group) {
-        var items = groupedItems[group];
-        var done = items.filter(isChecked).length;
-        totalAll += items.length;
-        doneAll += done;
-        var counterNode = groupsContainer.querySelector('[data-group-counter="' + cssSafeAttr(group) + '"]');
-        if (counterNode) {
-          var missing = items.length - done;
-          counterNode.textContent = "Faltan " + missing + " de " + items.length;
-        }
+      var done = CHECKLIST.filter(function (i) { return checks[i.id]; }).length;
+      var total = CHECKLIST.length;
+      var c = byId("checklist-total-counter");
+      if (c) c.textContent = done === total ? "¡Todo listo! " + total + " de " + total : "Faltan " + (total - done) + " de " + total;
+      var fill = byId("checklist-progress-fill");
+      if (fill) fill.style.width = (total ? (done / total) * 100 : 0) + "%";
+      Object.keys(groups).forEach(function (g) {
+        var node = host.querySelector('[data-count="' + g + '"]');
+        if (!node) return;
+        var items = groups[g];
+        var d = items.filter(function (i) { return checks[i.id]; }).length;
+        node.textContent = d + "/" + items.length;
       });
-      var totalCounter = document.getElementById("checklist-total-counter");
-      if (totalCounter) totalCounter.textContent = "Faltan " + (totalAll - doneAll) + " de " + totalAll;
-      var fill = document.getElementById("checklist-progress-fill");
-      if (fill) fill.style.width = (totalAll ? (doneAll / totalAll) * 100 : 0) + "%";
     }
 
-    function cssSafeAttr(s) { return String(s).replace(/"/g, ""); }
+    Object.keys(groups).forEach(function (g) {
+      var box = el("div", { class: "checklist-group" });
+      box.innerHTML = '<div class="checklist-group__head"><span class="checklist-group__name">' +
+        escapeHtml(g) + '</span><span class="checklist-group__count" data-count="' + escapeHtml(g) + '"></span></div>';
 
-    groupOrder.forEach(function (group) {
-      var items = groupedItems[group];
-      var groupEl = el("div", { class: "checklist-group" });
-      var head = el(
-        "div",
-        { class: "checklist-group__head" },
-        "<h3>" + escapeHtml(group) + '</h3><span class="checklist-group__counter" data-group-counter="' +
-          escapeHtml(group) + '"></span>'
-      );
-      groupEl.appendChild(head);
-
-      var ul = el("ul", { class: "checklist-items" });
-      items.forEach(function (item) {
-        var li = el("li", { class: "checklist-item" });
-        var checked = isChecked(item);
-        if (checked) li.classList.add("is-done");
-
-        var checkbox = el("input", { type: "checkbox", id: "chk-" + escapeHtml(item.id) });
-        checkbox.checked = checked;
-        checkbox.addEventListener("change", function () {
-          state[item.id] = checkbox.checked;
-          saveChecklistState(state);
-          li.classList.toggle("is-done", checkbox.checked);
+      groups[g].forEach(function (it) {
+        var row = el("label", { class: "checklist-item" + (checks[it.id] ? " done" : "") });
+        var cb = el("input", { type: "checkbox" });
+        cb.checked = !!checks[it.id];
+        cb.addEventListener("change", function () {
+          checks[it.id] = cb.checked;
+          saveChecks(checks);
+          row.classList.toggle("done", cb.checked);
           updateCounters();
         });
-        li.appendChild(checkbox);
-
-        var label = el("label", { class: "checklist-item__label", for: "chk-" + escapeHtml(item.id) });
-        var priority = item.priority || "media";
-        label.innerHTML =
-          '<span class="checklist-item__text">' + escapeHtml(item.text || "") +
-          '</span><span class="priority-tag priority-tag--' + escapeHtml(priority) + '">' + escapeHtml(priority) + "</span>" +
-          '<div class="checklist-item__meta">' +
-          (item.when ? escapeHtml(item.when) : "") +
-          (item.detail ? " · " + escapeHtml(item.detail) : "") +
-          "</div>";
-        li.appendChild(label);
-
-        ul.appendChild(li);
+        var body = el("div", { class: "checklist-item__body" });
+        var bh = '<span class="checklist-item__text">' + escapeHtml(it.text || "");
+        if (it.priority) bh += '<span class="prio prio--' + escapeHtml(it.priority) + '">' + escapeHtml(it.priority) + "</span>";
+        bh += "</span>";
+        if (it.when) bh += '<span class="checklist-item__when">' + escapeHtml(it.when) + "</span>";
+        if (it.detail) bh += '<p class="checklist-item__detail">' + escapeHtml(it.detail) + "</p>";
+        body.innerHTML = bh;
+        row.appendChild(cb);
+        row.appendChild(body);
+        box.appendChild(row);
       });
-      groupEl.appendChild(ul);
-      groupsContainer.appendChild(groupEl);
+
+      host.appendChild(box);
     });
 
     updateCounters();
   }
 
-  /* ===========================================================
-     INICIALIZACIÓN
-     =========================================================== */
+  /* ---------------------------------------------------------
+     Buscador
+     --------------------------------------------------------- */
+
+  function buildIndex() {
+    var idx = [];
+    DAYS.forEach(function (d) {
+      var owner = dayCity[d.date];
+      var city = stopsById[owner];
+      var where = (city ? city.city : "Viaje") + " · " + fmtShort(d.date);
+      idx.push({ where: where, text: d.title || "", cityId: owner, tab: "plan", date: d.date });
+      (d.items || []).forEach(function (it) {
+        idx.push({
+          where: where,
+          text: (it.time ? it.time + " · " : "") + (it.text || ""),
+          cityId: owner, tab: "plan", date: d.date,
+        });
+      });
+    });
+    Object.keys(PLACES).forEach(function (pid) {
+      var p = PLACES[pid];
+      var owner = stopsById[pid] ? pid : (DAYTRIPS.find(function (t) { return t.id === pid; }) || {}).baseId;
+      (p.tips || []).forEach(function (t) {
+        idx.push({ where: p.name + " · tip", text: t.title + ": " + t.text, cityId: owner, tab: "lugar" });
+      });
+    });
+    Object.keys(STAYS).forEach(function (sid) {
+      (STAYS[sid].candidates || []).forEach(function (c) {
+        idx.push({
+          where: (STAYS[sid].city || sid) + " · dormir",
+          text: c.name + " — " + (c.area || "") + " · " + (c.price || ""),
+          cityId: sid, tab: "dormir",
+        });
+      });
+    });
+    CHECKLIST.forEach(function (it) {
+      idx.push({ where: "Checklist · " + (it.group || ""), text: it.text, info: "checklist" });
+    });
+    LEGS.forEach(function (l) {
+      var f = stopsById[l.fromId], t = stopsById[l.toId];
+      idx.push({
+        where: "Tramo · " + fmtShort(l.date),
+        text: (f ? f.city : l.fromId) + " → " + (t ? t.city : l.toId) + " · " + (MODE_LABELS[l.mode] || l.mode),
+        info: "tramos",
+      });
+    });
+    return idx;
+  }
+
+  var searchIndex = null;
+
+  function normalize(s) {
+    return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  }
+
+  function setupSearch() {
+    var wrap = byId("search-wrap");
+    var input = byId("search-input");
+    var results = byId("search-results");
+    var btn = byId("btn-search");
+    var close = byId("search-close");
+    if (!wrap || !input || !results || !btn) return;
+
+    function open() {
+      wrap.hidden = false;
+      btn.classList.add("active");
+      input.focus();
+    }
+    function hide() {
+      wrap.hidden = true;
+      btn.classList.remove("active");
+      input.value = "";
+      results.innerHTML = "";
+    }
+
+    btn.addEventListener("click", function () { wrap.hidden ? open() : hide(); });
+    if (close) close.addEventListener("click", hide);
+
+    input.addEventListener("input", function () {
+      var q = normalize(input.value.trim());
+      results.innerHTML = "";
+      if (q.length < 2) return;
+      if (!searchIndex) searchIndex = buildIndex();
+
+      var hits = searchIndex.filter(function (h) {
+        return normalize(h.where + " " + h.text).indexOf(q) !== -1;
+      }).slice(0, 25);
+
+      if (!hits.length) {
+        results.innerHTML = '<p class="empty-note">No encontramos nada con esa búsqueda.</p>';
+        return;
+      }
+      hits.forEach(function (h) {
+        var b = el("button", { type: "button", class: "search-hit" });
+        b.innerHTML = '<span class="search-hit__where">' + escapeHtml(h.where) + "</span>" +
+          '<span class="search-hit__text">' + escapeHtml(h.text) + "</span>";
+        b.addEventListener("click", function () {
+          hide();
+          if (h.info) {
+            if (!state.infoOpen) openInfo();
+            var tab = byId("info-tabs").querySelector('[data-itab="' + h.info + '"]');
+            if (tab) tab.click();
+          } else if (h.cityId) {
+            if (state.infoOpen) closeInfo();
+            state.cityTab = h.tab || "plan";
+            Array.prototype.forEach.call(byId("city-tabs").querySelectorAll(".tab"), function (t) {
+              t.classList.toggle("active", t.getAttribute("data-tab") === state.cityTab);
+            });
+            if (h.date) state.dayDate = h.date;
+            selectCityKeepingTab(h.cityId);
+          }
+        });
+        results.appendChild(b);
+      });
+    });
+  }
+
+  function selectCityKeepingTab(cityId) {
+    state.cityId = cityId;
+    renderCities();
+    renderDayChips();
+    renderCityBody();
+  }
+
+  /* ---------------------------------------------------------
+     MAPA
+     --------------------------------------------------------- */
+
+  var map = null;
+  var markersByStopId = {};
+  var allLatLngs = [];
+  var daytripsLayer = null;
+  var legLayersByMode = {};
+  var stopsLayer = null;
+  var POPUP_OPTS = { maxWidth: 250, minWidth: 220, autoPanPadding: [20, 20] };
+  var POPUP_TIPS = 2;
+
+  function quadCurve(p0, pc, p1, segments) {
+    var pts = [];
+    for (var i = 0; i <= segments; i++) {
+      var t = i / segments;
+      pts.push([
+        (1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * pc[0] + t * t * p1[0],
+        (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * pc[1] + t * t * p1[1],
+      ]);
+    }
+    return pts;
+  }
+
+  function controlPoint(p0, p1, factor) {
+    var dLat = p1[0] - p0[0], dLng = p1[1] - p0[1];
+    var dist = Math.sqrt(dLat * dLat + dLng * dLng) || 0.0001;
+    return [
+      (p0[0] + p1[0]) / 2 + (-dLng / dist) * dist * factor,
+      (p0[1] + p1[1]) / 2 + (dLat / dist) * dist * factor,
+    ];
+  }
+
+  function stopIcon(stop, number) {
+    var color = bookingColor(stop.booking);
+    var filled = stop.fix === "fijo";
+    var size = stop.isHome ? 28 : 24;
+    var style = stop.isHome
+      ? "background:#fff;border:3px solid " + color + ";"
+      : filled
+        ? "background:" + color + ";border:2px solid rgba(255,255,255,0.9);color:#fff;"
+        : "background:var(--card);border:2px dashed " + color + ";color:" + color + ";";
+    var label = stop.isHome ? "★" : (number || "");
+    return L.divIcon({
+      className: "trip-marker",
+      html: '<div style="width:' + size + "px;height:" + size + "px;border-radius:50%;box-sizing:border-box;" +
+        "display:flex;align-items:center;justify-content:center;font:700 11px/1 " +
+        "-apple-system,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.3);" + style + '">' + label + "</div>",
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2],
+    });
+  }
+
+  function placeTipsHtml(id, limit) {
+    var p = PLACES[id];
+    if (!p || !(p.tips || []).length) return "";
+    var shown = typeof limit === "number" ? p.tips.slice(0, limit) : p.tips;
+    var h = '<ul class="popup-tips">';
+    shown.forEach(function (t) { h += "<li><strong>" + escapeHtml(t.title) + ":</strong> " + escapeHtml(t.text) + "</li>"; });
+    h += "</ul>";
+    var rest = p.tips.length - shown.length;
+    if (rest > 0) h += '<p class="popup-more">+ ' + rest + (rest === 1 ? " tip más" : " tips más") + ' en la pestaña "El lugar"</p>';
+    return h;
+  }
+
+  function placeImgHtml(id) {
+    var p = PLACES[id];
+    if (!p || !p.image || !p.image.url) return "";
+    return '<img class="popup-img" src="' + escapeHtml(p.image.url) + '" alt="' +
+      escapeHtml(p.image.alt || p.name) + '" loading="lazy" onerror="this.remove()">';
+  }
+
+  function badge(text, color) {
+    return '<span class="popup-badge" style="background:' + color + '">' + escapeHtml(text) + "</span>";
+  }
+
+  function stopPopup(stop) {
+    var h = '<p class="popup-title">' + escapeHtml(stop.city) + "</p>";
+    if (stop.isHome) return h + "<p>Punto de partida y de regreso.</p>";
+    var depart = addDays(stop.arrive, stop.nights);
+    h += '<p class="popup-sub">' + escapeHtml(stop.country || "") + "</p>";
+    h += "<p>" + fmtDate(stop.arrive) + " → " + fmtDate(depart) + " · " + stop.nights +
+      (stop.nights === 1 ? " noche" : " noches") + "</p>";
+    h += badge(stop.fix === "fijo" ? "Fijo" : "Flexible", stop.fix === "fijo" ? cssVar("--mode-avion") : cssVar("--neutral"));
+    h += badge(bookingLabel(stop.booking), bookingColor(stop.booking));
+    if (stop.lodging) h += "<p>" + escapeHtml(stop.lodging) + "</p>";
+    if (stop.summary) h += "<p>" + escapeHtml(stop.summary) + "</p>";
+    h += placeImgHtml(stop.id);
+    h += placeTipsHtml(stop.id, POPUP_TIPS);
+    return h;
+  }
+
+  function tripPopup(trip) {
+    var h = '<p class="popup-title">' + escapeHtml(trip.name) + "</p>";
+    h += '<p class="popup-sub">Excursión · ' + fmtDate(trip.date) + "</p>";
+    h += badge(trip.fix === "fijo" ? "Fijo" : "Flexible", trip.fix === "fijo" ? cssVar("--mode-avion") : cssVar("--neutral"));
+    h += badge(bookingLabel(trip.booking), bookingColor(trip.booking));
+    if (trip.summary) h += "<p>" + escapeHtml(trip.summary) + "</p>";
+    h += placeImgHtml(trip.id);
+    h += placeTipsHtml(trip.id, POPUP_TIPS);
+    return h;
+  }
+
+  function legPopup(leg) {
+    var f = stopsById[leg.fromId], t = stopsById[leg.toId];
+    var h = '<p class="popup-title">' + escapeHtml((f ? f.city : leg.fromId) + " → " + (t ? t.city : leg.toId)) + "</p>";
+    h += '<p class="popup-sub">' + escapeHtml(MODE_LABELS[leg.mode] || leg.mode) + " · " + fmtDate(leg.date) + "</p>";
+    if (leg.depart) h += "<p>Sale " + escapeHtml(leg.depart) + (leg.arrive ? " · llega " + escapeHtml(leg.arrive) : "") + "</p>";
+    if (leg.duration) h += "<p>Duración: " + escapeHtml(leg.duration) + "</p>";
+    if (leg.operator) h += "<p>" + escapeHtml(leg.operator) + "</p>";
+    if (leg.price) h += "<p><strong>" + escapeHtml(leg.price) + "</strong></p>";
+    h += badge(leg.fix === "fijo" ? "Fijo" : "Flexible", leg.fix === "fijo" ? cssVar("--mode-avion") : cssVar("--neutral"));
+    h += badge(bookingLabel(leg.booking), bookingColor(leg.booking));
+    if (leg.notes) h += "<p>" + escapeHtml(leg.notes) + "</p>";
+    return h;
+  }
+
+  function fitAll() {
+    if (map && allLatLngs.length) map.fitBounds(L.latLngBounds(allLatLngs), { padding: [28, 28] });
+  }
+
+  function rebuildMapLayers() {
+    if (!map) return;
+    if (stopsLayer) map.removeLayer(stopsLayer);
+    if (daytripsLayer) map.removeLayer(daytripsLayer);
+    Object.keys(legLayersByMode).forEach(function (m) {
+      legLayersByMode[m].forEach(function (l) { map.removeLayer(l); });
+    });
+    legLayersByMode = {};
+    markersByStopId = {};
+    allLatLngs = [];
+    drawMapContents();
+    applyFilters();
+  }
+
+  function drawMapContents() {
+    stopsLayer = L.layerGroup().addTo(map);
+    daytripsLayer = L.layerGroup().addTo(map);
+
+    var ordered = STOPS.filter(function (s) { return !s.isHome; }).slice().sort(function (a, b) {
+      return String(a.arrive).localeCompare(String(b.arrive));
+    });
+    var numById = {};
+    ordered.forEach(function (s, i) { numById[s.id] = i + 1; });
+
+    STOPS.forEach(function (stop) {
+      if (typeof stop.lat !== "number" || typeof stop.lng !== "number") return;
+      var ll = [stop.lat, stop.lng];
+      allLatLngs.push(ll);
+      var m = L.marker(ll, { icon: stopIcon(stop, numById[stop.id]), title: stop.city })
+        .bindPopup(stopPopup(stop), POPUP_OPTS);
+      m.addTo(stopsLayer);
+      markersByStopId[stop.id] = m;
+    });
+
+    DAYTRIPS.forEach(function (trip) {
+      if (typeof trip.lat !== "number" || typeof trip.lng !== "number") return;
+      var ll = [trip.lat, trip.lng];
+      allLatLngs.push(ll);
+      L.marker(ll, {
+        icon: L.divIcon({
+          className: "trip-marker",
+          html: '<div style="width:11px;height:11px;border-radius:50%;background:var(--card);' +
+            "border:2px solid " + bookingColor(trip.booking) + ';box-shadow:0 1px 3px rgba(0,0,0,.3)"></div>',
+          iconSize: [11, 11], iconAnchor: [5.5, 5.5],
+        }),
+        title: trip.name,
+      }).bindPopup(tripPopup(trip), POPUP_OPTS).addTo(daytripsLayer);
+    });
+
+    LEGS.forEach(function (leg) {
+      var a = stopsById[leg.fromId], b = stopsById[leg.toId];
+      if (!a || !b) return;
+      var p0 = [a.lat, a.lng], p1 = [b.lat, b.lng];
+      var pts = leg.mode === "avion" ? quadCurve(p0, controlPoint(p0, p1, 0.18), p1, 48) : [p0, p1];
+      var line = L.polyline(pts, {
+        color: modeColor(leg.mode),
+        weight: leg.mode === "avion" ? 2 : 3,
+        opacity: 0.85,
+        dashArray: leg.fix === "flexible" ? "6,6" : null,
+      }).bindPopup(legPopup(leg), POPUP_OPTS);
+      line.addTo(map);
+      (legLayersByMode[leg.mode] = legLayersByMode[leg.mode] || []).push(line);
+    });
+  }
+
+  function applyFilters() {
+    var showTrips = byId("filter-daytrips");
+    if (daytripsLayer && showTrips) {
+      if (showTrips.checked) map.addLayer(daytripsLayer);
+      else map.removeLayer(daytripsLayer);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll(".filter-mode"), function (cb) {
+      var mode = cb.getAttribute("data-mode");
+      (legLayersByMode[mode] || []).forEach(function (line) {
+        if (cb.checked) map.addLayer(line);
+        else map.removeLayer(line);
+      });
+    });
+  }
+
+  function setupTouchGate() {
+    var isTouch = false;
+    try {
+      isTouch = !!(window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
+    } catch (e) { isTouch = false; }
+    if (!isTouch || !map) return;
+    var wrap = document.querySelector(".map-wrap");
+    if (!wrap) return;
+
+    var handlers = ["dragging", "touchZoom", "doubleClickZoom", "boxZoom", "keyboard"];
+    handlers.forEach(function (h) { if (map[h] && map[h].disable) map[h].disable(); });
+
+    var gate = el("div", { class: "map-gate" }, "<span>Toca para mover el mapa</span>");
+    wrap.appendChild(gate);
+    gate.addEventListener("click", function () {
+      handlers.forEach(function (h) { if (map[h] && map[h].enable) map[h].enable(); });
+      gate.remove();
+      if (map.invalidateSize) map.invalidateSize();
+    });
+  }
+
+  function initMap() {
+    if (typeof L === "undefined") {
+      showEmpty("map-empty", true);
+      var n = byId("map-empty");
+      if (n) n.textContent = "No se pudo cargar Leaflet (sin conexión al CDN).";
+      return;
+    }
+    if (!STOPS.length) { showEmpty("map-empty", true); return; }
+
+    map = L.map("map", { scrollWheelZoom: true });
+
+    // Teselas de Esri: no exigen llave ni cabecera Referer, así que el sitio
+    // funciona también abriendo el archivo con doble clic (file://).
+    var ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+    var ATTR = 'Teselas &copy; <a href="https://www.esri.com">Esri</a> y colaboradores';
+    function esri(service) {
+      return L.tileLayer(ESRI + service + "/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, attribution: ATTR });
+    }
+    var bases = {
+      "Calles": esri("World_Street_Map"),
+      "Relieve": esri("World_Topo_Map"),
+      "Satélite": esri("World_Imagery"),
+      "Gris claro": esri("Canvas/World_Light_Gray_Base"),
+      "Gris oscuro": esri("Canvas/World_Dark_Gray_Base"),
+      "OpenStreetMap (requiere servidor local)": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }),
+    };
+    var dark = document.documentElement.dataset.theme === "dark";
+    (dark ? bases["Gris oscuro"] : bases["Calles"]).addTo(map);
+    L.control.layers(bases, null, { position: "topright", collapsed: true }).addTo(map);
+
+    drawMapContents();
+    fitAll();
+
+    var reset = byId("btn-reset-view");
+    if (reset) reset.addEventListener("click", fitAll);
+    var filters = byId("map-filters");
+    if (filters) filters.addEventListener("change", applyFilters);
+
+    setupTouchGate();
+  }
+
+  /* ---------------------------------------------------------
+     Arranque
+     --------------------------------------------------------- */
 
   function init() {
-    try { renderHeader(); } catch (e) { /* no-op */ }
+    try { renderHero(); } catch (e) { /* no-op */ }
+    try { setupTheme(); } catch (e) { /* no-op */ }
+    try { renderCities(); } catch (e) { /* no-op */ }
+    try { setupCityTabs(); } catch (e) { /* no-op */ }
+    try { renderDayChips(); } catch (e) { /* no-op */ }
+    try { renderCityBody(); } catch (e) { /* no-op */ }
+    try { setupInfoView(); } catch (e) { /* no-op */ }
     try { initMap(); } catch (e) { showEmpty("map-empty", true); }
-    try { renderItinerary(); } catch (e) { showEmpty("itinerary-empty", true); }
     try { renderLegs(); } catch (e) { showEmpty("legs-empty", true); }
-    try { renderStays(); } catch (e) { showEmpty("stays-empty", true); }
     try { renderScenarios(); } catch (e) { showEmpty("scenarios-empty", true); }
-    try { renderPlaces(); } catch (e) { showEmpty("places-empty", true); }
     try { renderChecklist(); } catch (e) { showEmpty("checklist-empty", true); }
+    try { setupSearch(); } catch (e) { /* no-op */ }
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();

@@ -3,154 +3,156 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#2c4a5e">
+<meta name="theme-color" content="#13212b">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="description" content="Itinerario, mapa, tips y checklist del viaje de José David y Helena por Italia, Croacia y Barcelona en septiembre de 2027.">
 <title>Eurotrip 2027</title>
+<script>
+  // Tema antes de pintar, para que no haya destello blanco al abrir.
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem("eurotrip-theme"); } catch (e) {}
+    if (t !== "dark" && t !== "light") {
+      t = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 
-<nav id="top-nav" class="top-nav">
-  <div class="top-nav__inner">
-    <a class="top-nav__brand" href="#inicio">Eurotrip 2027</a>
-    <div class="top-nav__links">
-      <a href="#mapa">Mapa</a>
-      <a href="#itinerario">Itinerario</a>
-      <a href="#tramos">Tramos</a>
-      <a href="#dormir">Dormir</a>
-      <a href="#flexibles">Días flexibles</a>
-      <a href="#lugares">Lugares</a>
-      <a href="#checklist">Checklist</a>
-    </div>
-  </div>
-</nav>
+<div class="app">
 
-<header id="inicio" class="header">
-  <div class="wrap">
-    <h1>Eurotrip 2027</h1>
-    <p class="subtitle" id="subtitle">José David y Helena · Italia, Croacia y Barcelona</p>
-    <ul class="pills" id="header-pills">
-      <li class="pill">2 sep → 2 oct 2027</li>
-      <li class="pill">29 noches</li>
-      <li class="pill">3 países</li>
-      <li class="pill">11 bases</li>
-      <li class="pill">~$36,6–43,8 M para los dos</li>
-    </ul>
-  </div>
-</header>
-
-<main class="wrap">
-
-  <section id="leyenda" class="legend-section">
-    <h2>Cómo leer el mapa y el plan</h2>
-    <p class="legend-warning">Nada está comprado todavía: hoy el viaje entero está en ámbar. El verde aparecerá a medida que vayamos pagando.</p>
-    <div class="legend-grid">
-      <div class="legend-block">
-        <h3>Color = estado de compra</h3>
-        <ul class="legend-list">
-          <li><span class="swatch swatch--ok"></span> Comprado / confirmado</li>
-          <li><span class="swatch swatch--todo"></span> Pendiente de comprar o reservar</li>
-          <li><span class="swatch swatch--muted"></span> No aplica (caminar, día libre)</li>
-        </ul>
+  <!-- ============ HÉROE ============ -->
+  <header class="hero" id="inicio">
+    <div class="hero-top">
+      <div class="hero-id">
+        <p class="eyebrow">ITALIA · CROACIA · ESPAÑA</p>
+        <h1 class="hero-title">Eurotrip 2027</h1>
+        <p class="hero-sub" id="hero-sub">José David y Helena</p>
       </div>
-      <div class="legend-block">
-        <h3>Trazo = firmeza del plan</h3>
-        <ul class="legend-list">
-          <li><span class="stroke-sample stroke-sample--solid"></span> Fijo — decidido, no se mueve</li>
-          <li><span class="stroke-sample stroke-sample--dashed"></span> Flexible — puede cambiar de fecha o reemplazarse</li>
-        </ul>
+      <div class="hero-actions">
+        <button type="button" class="icon-btn" id="btn-search" aria-label="Buscar en el viaje" title="Buscar">⌕</button>
+        <button type="button" class="icon-btn" id="btn-theme" aria-label="Cambiar entre tema claro y oscuro" title="Tema">◐</button>
       </div>
     </div>
-  </section>
 
-  <section id="mapa" class="map-section">
-    <h2>Mapa del viaje</h2>
-    <div id="map-filters" class="map-filters">
-      <label class="filter-chip"><input type="checkbox" id="filter-daytrips" checked> Excursiones de día</label>
-      <span class="filter-sep"></span>
-      <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="avion" checked> Avión</label>
-      <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="tren" checked> Tren</label>
-      <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="carro" checked> Carro</label>
-      <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="ferry" checked> Ferry</label>
-      <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="catamaran" checked> Catamarán</label>
-      <button type="button" id="btn-reset-view" class="btn-reset">Ver todo</button>
+    <div class="hero-pills">
+      <div class="date-pill" id="pill-dates">2 sep → 2 oct 2027</div>
+      <div class="date-pill date-pill--strong" id="pill-countdown">—</div>
+      <div class="date-pill" id="pill-nights">29 noches</div>
     </div>
-    <div class="map-wrap">
-      <div id="map" class="map" role="img" aria-label="Mapa del itinerario por Italia, Croacia y Barcelona"></div>
+
+    <button type="button" class="info-btn" id="btn-info">
+      <span id="btn-info-label">Ver información del viaje</span>
+      <span class="info-btn__chevron" aria-hidden="true">›</span>
+    </button>
+
+    <nav class="cities" id="cities-nav" aria-label="Ciudades del viaje"></nav>
+  </header>
+
+  <!-- ============ BUSCADOR ============ -->
+  <div class="search-wrap" id="search-wrap" hidden>
+    <div class="search">
+      <span aria-hidden="true">⌕</span>
+      <input type="search" id="search-input" placeholder="Buscar un día, un lugar, un tip, un hotel…" aria-label="Buscar en todo el viaje">
+      <button type="button" class="search-close" id="search-close" aria-label="Cerrar la búsqueda">✕</button>
     </div>
-    <p id="map-empty" class="empty-note" hidden>No hay datos de mapa disponibles todavía.</p>
-  </section>
+    <div id="search-results" class="search-results"></div>
+  </div>
 
-  <section id="itinerario" class="itinerary-section">
-    <h2>Itinerario día a día</h2>
-    <div id="itinerary-list" class="itinerary-list"></div>
-    <p id="itinerary-empty" class="empty-note" hidden>No hay días cargados todavía.</p>
-  </section>
+  <!-- ============ VISTA DE CIUDAD ============ -->
+  <div id="city-view">
+    <nav class="tabs" id="city-tabs" aria-label="Secciones de la ciudad">
+      <button type="button" class="tab active" data-tab="plan">Plan</button>
+      <button type="button" class="tab" data-tab="dormir">Dormir</button>
+      <button type="button" class="tab" data-tab="lugar">El lugar</button>
+    </nav>
 
-  <section id="tramos" class="legs-section">
-    <h2>Tramos</h2>
-    <div class="table-scroll">
-      <table id="legs-table" class="legs-table">
-        <thead>
-          <tr>
-            <th>Fecha</th>
-            <th>Origen → Destino</th>
-            <th>Modo</th>
-            <th>Salida</th>
-            <th>Llegada</th>
-            <th>Duración</th>
-            <th>Operador</th>
-            <th>Precio</th>
-            <th>Estado</th>
-          </tr>
-        </thead>
-        <tbody id="legs-tbody"></tbody>
-      </table>
-    </div>
-    <p id="legs-empty" class="empty-note" hidden>No hay tramos cargados todavía.</p>
-  </section>
+    <div class="day-chips" id="day-chips" role="tablist" aria-label="Días en esta ciudad"></div>
 
+    <main id="city-body"></main>
+  </div>
 
-  <section id="dormir" class="stays-section">
-    <h2>Dónde dormir</h2>
-    <p class="section-intro">Candidatos para las ocho bases fijas. Todos con <strong>baño privado</strong>, bien ubicados y con reseñas verificadas. Nada está reservado: es una lista para comparar y decidir.</p>
-    <div id="stays-list" class="stays-list"></div>
-    <p id="stays-empty" class="empty-note" hidden>Todavía no hay candidatos de alojamiento cargados.</p>
-  </section>
+  <!-- ============ VISTA DE INFORMACIÓN DEL VIAJE ============ -->
+  <div id="info-view" hidden>
+    <nav class="tabs tabs--info" id="info-tabs" aria-label="Información del viaje">
+      <button type="button" class="tab active" data-itab="mapa">Mapa</button>
+      <button type="button" class="tab" data-itab="tramos">Tramos</button>
+      <button type="button" class="tab" data-itab="flexibles">Flexibles</button>
+      <button type="button" class="tab" data-itab="checklist">Checklist</button>
+    </nav>
 
-  <section id="flexibles" class="scenarios-section">
-    <h2>Días flexibles</h2>
-    <p class="section-intro">Los vuelos de entrada y salida no se mueven, y Milán, Florencia, Roma y el bloque de Croacia tampoco. Con el resto se puede jugar: estas son las combinaciones que caben en los mismos 29 días. <strong>Croacia se queda con sus 12 noches</strong> — decidido el 26 de noviembre de 2026.</p>
-    <div id="scenarios-grid" class="scenarios-grid"></div>
-    <p id="scenarios-empty" class="empty-note" hidden>No hay escenarios cargados.</p>
-  </section>
+    <section class="ipanel" id="ipanel-mapa">
+      <p class="overline">TODO EL RECORRIDO</p>
+      <div class="map-filters" id="map-filters">
+        <label class="filter-chip"><input type="checkbox" id="filter-daytrips" checked> Excursiones</label>
+        <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="avion" checked> Avión</label>
+        <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="tren" checked> Tren</label>
+        <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="carro" checked> Carro</label>
+        <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="ferry" checked> Ferry</label>
+        <label class="filter-chip"><input type="checkbox" class="filter-mode" data-mode="catamaran" checked> Catamarán</label>
+        <button type="button" id="btn-reset-view" class="btn-reset">Ver todo</button>
+      </div>
+      <div class="map-wrap">
+        <div id="map" class="map" role="img" aria-label="Mapa del itinerario por Italia, Croacia y Barcelona"></div>
+      </div>
+      <p id="map-empty" class="empty-note" hidden>No se pudo cargar el mapa.</p>
 
-  <section id="lugares" class="places-section">
-    <h2>Lugares</h2>
-    <div id="places-grid" class="places-grid"></div>
-    <p id="places-empty" class="empty-note" hidden>No hay lugares cargados todavía.</p>
-  </section>
+      <div class="legend-card">
+        <p class="legend-warning">Nada está comprado todavía: hoy el viaje entero está en ámbar.</p>
+        <div class="legend-grid">
+          <div>
+            <p class="overline">COLOR = COMPRA</p>
+            <ul class="legend-list">
+              <li><span class="swatch swatch--ok"></span> Comprado</li>
+              <li><span class="swatch swatch--todo"></span> Pendiente</li>
+              <li><span class="swatch swatch--muted"></span> No aplica</li>
+            </ul>
+          </div>
+          <div>
+            <p class="overline">TRAZO = FIRMEZA</p>
+            <ul class="legend-list">
+              <li><span class="stroke-sample stroke-sample--solid"></span> Fijo</li>
+              <li><span class="stroke-sample stroke-sample--dashed"></span> Flexible</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
 
-  <section id="checklist" class="checklist-section">
-    <h2>Checklist</h2>
-    <div class="checklist-summary">
-      <div class="checklist-progress-bar"><div id="checklist-progress-fill" class="checklist-progress-fill"></div></div>
-      <p id="checklist-total-counter" class="checklist-total-counter">Faltan 0 de 0</p>
-    </div>
-    <div id="checklist-groups" class="checklist-groups"></div>
-    <p id="checklist-empty" class="empty-note" hidden>No hay checklist cargada todavía.</p>
-  </section>
+    <section class="ipanel" id="ipanel-tramos" hidden>
+      <p class="overline">CÓMO NOS MOVEMOS</p>
+      <div id="legs-list" class="legs-list"></div>
+      <p id="legs-empty" class="empty-note" hidden>No hay tramos cargados.</p>
+    </section>
 
-</main>
+    <section class="ipanel" id="ipanel-flexibles" hidden>
+      <p class="overline">LOS DÍAS QUE SE PUEDEN MOVER</p>
+      <p class="panel-intro">Los vuelos de entrada y salida no se mueven, y Milán, Florencia, Roma y el bloque de Croacia tampoco. <strong>Croacia se queda con sus 12 noches</strong> — decidido el 26 de noviembre de 2026.</p>
+      <div id="scenarios-list" class="scenarios-list"></div>
+      <p id="scenarios-empty" class="empty-note" hidden>No hay escenarios cargados.</p>
+    </section>
 
-<footer class="footer">
-  <div class="wrap">
+    <section class="ipanel" id="ipanel-checklist" hidden>
+      <p class="overline">QUÉ FALTA POR COMPRAR</p>
+      <div class="checklist-summary">
+        <div class="checklist-progress-bar"><div id="checklist-progress-fill" class="checklist-progress-fill"></div></div>
+        <p id="checklist-total-counter" class="checklist-total-counter">Faltan 0 de 0</p>
+      </div>
+      <div id="checklist-groups" class="checklist-groups"></div>
+      <p id="checklist-empty" class="empty-note" hidden>No hay checklist cargada.</p>
+    </section>
+  </div>
+
+  <footer class="footer">
     <p>Documento vivo — se actualiza a medida que compramos y confirmamos cosas. Nada estaba comprado al 26 de noviembre de 2026.</p>
-    <p class="attribution">Mapas © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a> · teselas de <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a> · hecho con <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>.</p>
-  </div>
-</footer>
+    <p class="attribution">Mapas © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · teselas de <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a> · <a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a> · fotos de Wikimedia Commons</p>
+  </footer>
+
+</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="js/data.js"></script>
